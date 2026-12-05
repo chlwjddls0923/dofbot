@@ -9,3 +9,11 @@ results/
 scans/
 dataset/
 jog_snaps/
+# 학습 (train/): 사진·모델·환경은 용량이 커서 git 밖으로
+train/raw/
+train/runs/
+train/ncnn_*/
+train/venv/
+train/.cache/
+train/logs/
+*.pt
