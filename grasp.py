@@ -6,6 +6,7 @@
   python3 grasp.py 123 15 58 --no-grip     # 닿는 곳까지만 내려가고 잡지 않음 (시험용)
   python3 grasp.py 63 13 90 --from-top     # 높이를 모르는 물체: 8cm부터 닿는지 확인하며 내려감 (수직 고정 안 함)
   python3 grasp.py 63 13 90 --safe         # 8cm부터 닿는지 확인하며 내려가다가, 수직 고정 높이부터는 수직으로
+  python3 grasp.py 121 12.5 121 --open 120 # 덜 벌리고 내려감 (옆에 다른 물체가 있을 때)
 
 순서: 물체 위 (r, 8cm)로 이동 → 그리퍼 열기
      → 그리퍼를 책상에 수직(±8도)으로 고정할 수 있는 높이로 이동 (두 손가락이 같은 높이로 닿게)
@@ -70,19 +71,21 @@ def plan_vertical(r):
     return None, None
 
 
-def grasp(arm, b, r, w, close=GRIP_CLOSE, grip=True, allow_tilt=False, from_top=False, safe=False, log=print):
+def grasp(arm, b, r, w, close=GRIP_CLOSE, grip=True, allow_tilt=False, from_top=False, safe=False,
+          open_angle=GRIP_OPEN, log=print):
     """물체 위로 가서 닿을 때까지 내려간 뒤 잡고 들어올림.
 
     from_top: 8cm부터 닿는지 확인하며 내려가고, 그리퍼는 높이마다 수직에 가장 가까운 각도 (11/30 과자 상자)
     safe:     8cm부터 닿는지 확인하며 내려가다가, 수직 고정이 되는 높이부터는 수직으로 (높이 모르는 물체 + 납작한 물체 둘 다)
     둘 다 아니면: 수직 고정 시작 높이까지 한 번에 내려간 뒤 확인 (11/27 방식)
+    open_angle: 내려갈 때 그리퍼 각도 (작을수록 넓게 벌어짐, 10이 최대). 옆에 물체가 있으면 덜 벌림
     """
     a4, top = (None, None) if from_top else plan_vertical(r)
     if a4 is None and not (allow_tilt or from_top):
         raise Unreachable(f'거리 {r}cm에서는 그리퍼를 수직으로 내릴 수 없음 (약 9~16cm만 가능). '
                           '물체를 로봇 가까이 옮기거나 --allow-tilt')
     log(f'물체 위 {HOVER_Z}cm로 이동')
-    move(arm, b, r, HOVER_Z, w, GRIP_OPEN, 1500)
+    move(arm, b, r, HOVER_Z, w, open_angle, 1500)
     z = HOVER_Z
     probe = from_top or safe or a4 is None      # 위에서부터 닿는지 확인하며 내려가는 구간이 있는지
     if from_top:
@@ -91,7 +94,7 @@ def grasp(arm, b, r, w, close=GRIP_CLOSE, grip=True, allow_tilt=False, from_top=
         log('경고: 그리퍼가 기울어진 채 내려감')
     elif not safe:
         log(f'그리퍼 방향 {a4}도로 고정, 높이 {top}cm에서 내려가기 시작')
-        move(arm, b, r, top, w, GRIP_OPEN, 1500, a4)
+        move(arm, b, r, top, w, open_angle, 1500, a4)
         z = top
     else:
         log(f'8cm부터 닿는지 확인하며 내려가다가 {top}cm부터 그리퍼 {a4}도로 고정')
@@ -101,7 +104,7 @@ def grasp(arm, b, r, w, close=GRIP_CLOSE, grip=True, allow_tilt=False, from_top=
         z -= STEP_Z
         if not fixed and a4 is not None and z <= top:
             fixed = True                        # 여기서부터 수직 고정
-        cmd, real = move(arm, b, r, z, w, GRIP_OPEN, 300, a4 if fixed else None)
+        cmd, real = move(arm, b, r, z, w, open_angle, 300, a4 if fixed else None)
         dz = lift_by_block(cmd, real)
         hits = hits + 1 if dz >= CONTACT_DZ else 0
         log(f'  z={z:5.1f}  cmd={cmd[1:4]} real={real[1:4]}  떠있음={dz:+.1f}cm')
@@ -116,9 +119,9 @@ def grasp(arm, b, r, w, close=GRIP_CLOSE, grip=True, allow_tilt=False, from_top=
     else:
         log(f'닿음: 모델 높이 {contact:.1f}cm')
         grip_z = contact + BACKOFF_Z            # 닿은 높이보다 조금 위
-        move(arm, b, r, grip_z, w, GRIP_OPEN, 300, grip_a4)
+        move(arm, b, r, grip_z, w, open_angle, 300, grip_a4)
 
-    res = {'base': b, 'r': r, 'wrist': w, 'close': close, 'contact_z': contact, 'grip_z': grip_z,
+    res = {'base': b, 'r': r, 'wrist': w, 'open': open_angle, 'close': close, 'contact_z': contact, 'grip_z': grip_z,
            'a4': grip_a4, 'grip_real': None, 'lifted': None}
     if not grip:
         log('잡지 않고 멈춤 (--no-grip)')
@@ -144,8 +147,9 @@ def release(arm, res, log=print):
     log(f'내려놓기: 높이 {z:.1f}cm')
     move(arm, b, r, HOVER_Z, w, res['close'], 1500)
     move(arm, b, r, z, w, res['close'], 1500, res['a4'])
-    move(arm, b, r, z, w, GRIP_OPEN, 800, res['a4'])
-    move(arm, b, r, HOVER_Z, w, GRIP_OPEN, 1200)
+    opening = res.get('open', GRIP_OPEN)       # 잡을 때 벌렸던 만큼만 벌림 (옆 물체 보호)
+    move(arm, b, r, z, w, opening, 800, res['a4'])
+    move(arm, b, r, HOVER_Z, w, opening, 1200)
 
 
 def main():
@@ -158,6 +162,7 @@ def main():
     ap.add_argument('--from-top', action='store_true', help='높이를 모르는 물체: 8cm부터 닿는지 확인하며 내려감 (수직 고정 안 함)')
     ap.add_argument('--safe', action='store_true', help='8cm부터 닿는지 확인하며 내려가다가 수직 고정 높이부터 수직으로')
     ap.add_argument('--close', type=int, default=GRIP_CLOSE, help='그리퍼 닫는 각도 (작은 물체는 160 이상)')
+    ap.add_argument('--open', type=int, default=GRIP_OPEN, help='내려갈 때 그리퍼 각도 (10=최대로 벌림, 클수록 덜 벌림)')
     args = ap.parse_args()
 
     if not (args.from_top or args.allow_tilt) and plan_vertical(args.r)[0] is None:
@@ -166,7 +171,7 @@ def main():
     arm = Arm()
     try:
         grasp(arm, args.base, args.r, args.wrist, args.close, grip=not args.no_grip,
-              allow_tilt=args.allow_tilt, from_top=args.from_top, safe=args.safe)
+              allow_tilt=args.allow_tilt, from_top=args.from_top, safe=args.safe, open_angle=args.open)
     except Unreachable as e:
         raise SystemExit(str(e))
 
