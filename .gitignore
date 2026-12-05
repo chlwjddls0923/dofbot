@@ -17,3 +17,5 @@ train/venv/
 train/.cache/
 train/logs/
 *.pt
+sim/model/
+sim/out/
