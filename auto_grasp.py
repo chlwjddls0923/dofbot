@@ -7,6 +7,7 @@
   ② 가장 가까운 물체를 화면 가운데로 (1번 1도 ≈ 화면 17px)
   ③ 화면 y 위치 → 거리 r (기준점 표, 보정으로 늘릴 수 있음)
   ④ 최소 외접 사각형으로 짧은 변 방향 → 손목 = 90 + 짧은 변 각도, 폭 → 그리퍼 닫는 각도
+     벌리는 폭 = 물체 폭 + 양쪽 1cm, 단 옆 물체에 손가락이 닿지 않는 만큼까지만 (안 되면 다른 물체)
   ⑤ grasp.py: 8cm부터 닿는지 확인하며 내려가다가 수직 고정 → 닿으면 닫고 들어올리기
   ⑥ 잡혔는지 확인: 그리퍼가 덜 닫혔거나, 팔을 10도 돌려도 물체가 화면 같은 자리에 남으면 성공
   ⑦ 실패하면 다시 찾아서 한 번 더 (높은 물체였으면 거리 보정)
@@ -15,6 +16,7 @@
   python3 auto_grasp.py                    # 찾기 → 잡기 → 확인 (실패하면 1번 더)
   python3 auto_grasp.py --place-back       # 잡은 뒤 그 자리에 다시 내려놓기
   python3 auto_grasp.py --base 110         # 둘러보지 않고 1번 110 방향만 보기
+  python3 auto_grasp.py --close-px 21      # 물체가 하나뿐이고 흰 물체가 조각나서 보일 때
   python3 auto_grasp.py --plan-only        # 찾고 계산만 하고 잡지 않음 (처음 시험할 때 추천)
   python3 auto_grasp.py --image a.jpg      # 로봇 없이: 관찰 자세에서 찍은 사진 한 장으로 계산만
   python3 auto_grasp.py calib 13.0         # 거리 보정: 납작한 물체를 로봇 중심에서 13.0cm에 두고 실행
@@ -65,7 +67,17 @@ GRIP_MARGIN_CM = 1.5         # 긴 물체의 끝을 잡을 때 끝에서 이만�
 BOTTOM_PICK_Y = 455          # 화면 아래로 잘린 물체는 이 높이(로봇 쪽 끝 근처)를 잡음
 DET_THR = 28                 # 책상 색과의 차이 기준 (Lab). 흰 물체를 못 찾으면 낮추기
 MIN_AREA = 2500
+CLOSE_PX = 11                # 윤곽 잇기 크기. 21이면 흰 상자가 안 갈라지지만 0.6cm 간격 물체가 합쳐짐
 NEAR_Y = 300                 # 물체 아래끝이 이보다 위(먼 곳)면 무시 (책상 밖 배경 제거)
+# 그리퍼 각도 → 두 손가락 사이 간격(cm). 작을수록 넓게 벌어짐
+#   (101, 5.5) 상자 5.5cm를 잡고 멈춘 각도 / (157, 2.0) USB 2cm를 잡고 멈춘 각도 (11/27)
+#   (10, 6.0) "최대로 벌려도 약 6cm"는 추정값. (170, 0.5)도 추정. → 자로 재서 고칠 것
+GRIP_GAP = [(10, 6.0), (101, 5.5), (157, 2.0), (170, 0.5)]
+OPEN_MARGIN_CM = 1.0         # 물체 양쪽에 두는 여유 (내려가다 물체를 밀지 않게)
+MIN_MARGIN_CM = 0.3          # 옆 물체 때문에 여유가 이보다 작아지면 그 물체는 건너뜀
+FINGER_CM = 0.8              # 손가락 한 개 두께 (닫히는 방향). 추정값
+NEIGHBOR_SAFE_CM = 0.5       # 손가락 바깥면과 옆 물체 사이에 남길 거리
+FINGER_BAND_CM = 1.0         # 손가락 폭의 절반 (긴 변 방향으로 이만큼 범위의 옆 물체를 봄)
 HOLD_IOU = 0.5
 HOLD_X = (160, 480)          # 잡힌 물체로 볼 화면 x 범위
 CHECK_ROT = 10               # 잡혔는지 확인할 때 1번을 돌리는 각도
@@ -99,6 +111,20 @@ def px_per_cm(r):
     return PX_PER_CM_K / max(r, 5.0)
 
 
+def grip_gap(angle):
+    """그리퍼 각도 → 손가락 사이 간격(cm)."""
+    a = [p[0] for p in GRIP_GAP]
+    g = [p[1] for p in GRIP_GAP]
+    return float(np.interp(angle, a, g))
+
+
+def grip_angle(gap):
+    """원하는 손가락 간격(cm) → 그리퍼 각도. 표 범위 밖이면 끝값."""
+    a = [p[0] for p in GRIP_GAP][::-1]
+    g = [p[1] for p in GRIP_GAP][::-1]
+    return int(round(np.interp(gap, g, a)))
+
+
 # ---------- 물체 찾기 (모델 없음) ----------
 def detect_objects(img, thr=DET_THR):
     """책상 색과 다른 영역 + 윤곽선 → 구멍 메우기 → 덩어리별 볼록 껍질."""
@@ -111,7 +137,8 @@ def detect_objects(img, thr=DET_THR):
     m = (dist > thr).astype(np.uint8)
     edges = cv2.Canny(cv2.cvtColor(blur, cv2.COLOR_BGR2GRAY), 50, 130)
     m |= (edges > 0).astype(np.uint8)
-    m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((21, 21), np.uint8))
+    # 끊긴 윤곽 잇기. 크게 하면 흰 물체가 덜 갈라지지만, 1cm 안에 붙은 물체끼리 합쳐짐 (21 → 11로 줄임)
+    m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((CLOSE_PX, CLOSE_PX), np.uint8))
     if m[0, 0] == 0:                                              # 구멍 메우기 (흰 물체 안쪽)
         ff = m.copy()
         cv2.floodFill(ff, np.zeros((h + 2, w + 2), np.uint8), (0, 0), 1)
@@ -148,7 +175,35 @@ def rect_angles(hull):
     return la, sa, max(w, h), min(w, h)
 
 
-def plan_grasp(obj, base, table, h_hint=0.0, force=False):
+def side_clearance(p, sa, la, others, scale):
+    """잡을 지점 p에서 손가락이 닫히는 방향(짧은 변 방향) 양쪽으로, 가장 가까운 다른 물체까지 거리(cm).
+    손가락 폭만큼(긴 변 방향 ±FINGER_BAND_CM) 띠 안을 봄. 화면 밖으로 나가면 그쪽은 막힌 것 없음으로 봄."""
+    if not others:
+        return float('inf'), float('inf')
+    occ = np.zeros((FRAME_H, FRAME_W), np.uint8)
+    for o in others:
+        occ |= o['mask']
+    u = np.array([math.cos(math.radians(sa)), math.sin(math.radians(sa))])
+    v = np.array([math.cos(math.radians(la)), math.sin(math.radians(la))])
+    band = int(FINGER_BAND_CM * scale)
+    out = []
+    for sgn in (1, -1):
+        dist = float('inf')
+        for t in range(0, int(10 * scale), 2):                  # 최대 10cm까지 봄
+            hit = False
+            for k in range(-band, band + 1, 3):
+                x, y = p + sgn * t * u + k * v
+                if 0 <= x < FRAME_W and 0 <= y < FRAME_H and occ[int(y), int(x)]:
+                    hit = True
+                    break
+            if hit:
+                dist = t / scale
+                break
+        out.append(dist)
+    return out[0], out[1]
+
+
+def plan_grasp(obj, base, table, h_hint=0.0, force=False, others=()):
     la, sa, long_px, short_px = rect_angles(obj['hull'])
     ratio = long_px / max(short_px, 1)
     mask = obj['mask']
@@ -186,6 +241,15 @@ def plan_grasp(obj, base, table, h_hint=0.0, force=False):
     wrist = max(0, min(180, wrist))
     width = short_px / px_per_cm(r)
     close = CLOSE_NARROW if width < NARROW_CM else CLOSE_NORMAL
+    # 벌리는 폭: 물체 폭 + 양쪽 여유, 단 옆 물체에 손가락이 닿지 않는 만큼까지만
+    cl = side_clearance(np.array([px, py]), sa, la, others, px_per_cm(r))
+    room = 2 * (min(cl) - FINGER_CM - NEIGHBOR_SAFE_CM)          # 옆 물체 기준 최대 간격
+    gap = min(width + 2 * OPEN_MARGIN_CM, grip_gap(10), room)
+    open_angle = max(10, min(170, grip_angle(gap)))
+    if close - open_angle < 20:                                  # 너무 조금 닫히지 않게
+        close = min(170, open_angle + 40)
+    if room < width + 2 * OPEN_MARGIN_CM:
+        notes.append(f'옆 물체 때문에 덜 벌림 (양쪽 여유 {min(cl):.1f}cm → 간격 {gap:.1f}cm)')
     skip = None
     if r > R_MAX + 0.5:
         skip = f'거리 {r:.1f}cm: 수직으로 내릴 수 없음 (약 {R_MIN:.0f}~{R_MAX:.0f}cm). 물체를 로봇 가까이 옮겨 주세요'
@@ -193,9 +257,29 @@ def plan_grasp(obj, base, table, h_hint=0.0, force=False):
         skip = f'거리 {r:.1f}cm: 너무 가까움'
     elif width > MAX_WIDTH_CM and not force:
         skip = f'폭 약 {width:.1f}cm: 그리퍼(최대 약 6cm)보다 넓음 (--force로 무시)'
-    return {'base': grasp_base, 'r': round(r, 1), 'wrist': wrist, 'close': close, 'width_cm': round(width, 1),
+    elif room < width + 2 * MIN_MARGIN_CM and not force:      # 옆 물체 때문에 손가락 들어갈 자리가 없음
+        skip = f'옆 물체와 너무 가까움 (손가락이 들어갈 자리 부족, 여유 {min(cl):.1f}cm)'
+    return {'base': grasp_base, 'r': round(r, 1), 'wrist': wrist, 'open': open_angle, 'gap_cm': round(gap, 1),
+            'clear_cm': [round(c, 1) if c != float('inf') else None for c in cl],
+            'close': close, 'width_cm': round(width, 1),
             'long_deg': round(la), 'short_deg': round(sa), 'ratio': round(ratio, 2), 'point': (round(px), round(py)),
             'h_hint': h_hint, 'skip': skip, 'notes': notes}
+
+
+def choose_plan(objs, base, table, h_hint=0.0, force=False):
+    """가까운 물체부터 계획해 보고, 잡을 수 있는 첫 물체를 고름. 없으면 가장 가까운 물체의 계획(건너뛴 이유 포함)."""
+    order = sorted(objs, key=lambda o: (o['bottom'], o['area']), reverse=True)
+    first = None
+    for o in order:
+        others = [q for q in objs if q is not o]
+        plan = plan_grasp(o, base, table, h_hint, force, others)
+        if first is None:
+            first = (o, plan)
+        if plan['skip'] is None:
+            if o is not order[0]:
+                plan['notes'].append(f"가장 가까운 물체는 건너뜀: {first[1]['skip']}")
+            return o, plan
+    return first if first else (None, None)
 
 
 def draw_plan(img, obj, plan):
@@ -207,7 +291,14 @@ def draw_plan(img, obj, plan):
     cv2.line(vis, (FRAME_W // 2, 0), (FRAME_W // 2, FRAME_H), (255, 0, 255), 1)
     if plan:
         cv2.circle(vis, plan['point'], 6, (0, 0, 255), -1)
-        txt = f"base {plan['base']}  r {plan['r']}cm  wrist {plan['wrist']}  close {plan['close']}  w {plan['width_cm']}cm"
+        txt = (f"base {plan['base']}  r {plan['r']}cm  wrist {plan['wrist']}  open {plan['open']}"
+               f"({plan['gap_cm']}cm)  close {plan['close']}  w {plan['width_cm']}cm")
+        u = np.array([math.cos(math.radians(plan['short_deg'])), math.sin(math.radians(plan['short_deg']))])
+        half = plan['gap_cm'] / 2 * px_per_cm(plan['r'])
+        p = np.array(plan['point'], float)
+        for sgn in (1, -1):                                       # 벌린 손가락 위치 표시
+            f = (p + sgn * half * u).astype(int)
+            cv2.circle(vis, tuple(int(c) for c in f), 5, (255, 0, 0), -1)
         cv2.putText(vis, txt, (8, 22), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (0, 0, 255), 2)
         if plan['skip']:
             cv2.putText(vis, 'SKIP', (8, 48), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 255), 2)
@@ -336,7 +427,7 @@ def check_held(robot, res, ep, try_no):
 
 
 def run(args):
-    from grasp import grasp, release, Unreachable, HOVER_Z, GRIP_OPEN, move
+    from grasp import grasp, release, Unreachable
     table = load_table()
     ep = Episode()
     robot = Robot()
@@ -351,10 +442,11 @@ def run(args):
                 outcome = 'not_found'
                 break
             base, obj, img = found
-            plan = plan_grasp(obj, base, table, h_hint, args.force)
+            obj, plan = choose_plan(detect_objects(img), base, table, h_hint, args.force)
             ep.save(f'try{t}_target.jpg', draw_plan(img, obj, plan))
-            print(f"  계획: 1번 {plan['base']}, 거리 {plan['r']}cm, 손목 {plan['wrist']}, 닫기 {plan['close']} "
-                  f"(폭 약 {plan['width_cm']}cm, 긴변 {plan['long_deg']}도, 비율 {plan['ratio']})")
+            print(f"  계획: 1번 {plan['base']}, 거리 {plan['r']}cm, 손목 {plan['wrist']}, "
+                  f"벌림 {plan['open']}(약 {plan['gap_cm']}cm), 닫기 {plan['close']} "
+                  f"(폭 약 {plan['width_cm']}cm, 옆 여유 {plan['clear_cm']}cm, 긴변 {plan['long_deg']}도)")
             for n in plan['notes']:
                 print('  ' + n)
             rec = {'try': t, 'plan': {k: v for k, v in plan.items()}}
@@ -369,7 +461,7 @@ def run(args):
                 break
             try:
                 res = grasp(robot.arm, plan['base'], plan['r'], plan['wrist'], plan['close'], safe=True,
-                            log=lambda s: print('  ' + s))
+                            open_angle=plan['open'], log=lambda s: print('  ' + s))
             except Unreachable as e:
                 print('  ' + str(e))
                 outcome = 'unreachable'
@@ -388,7 +480,7 @@ def run(args):
             outcome = 'failed'
             # 실패: 그리퍼 열고 관찰 자세로. 책상보다 2cm 이상 위에서 닿았으면 높은 물체 → 다음 거리 계산에 반영
             q = list(robot.cur)
-            q[5] = GRIP_OPEN
+            q[5] = plan['open']                     # 옆 물체를 건드리지 않게 잡을 때만큼만 벌림
             robot.go(q, 800)
             if res['contact_z'] is not None and res['contact_z'] - TABLE_Z >= 2.0:
                 h_hint = res['contact_z'] - TABLE_Z
@@ -406,10 +498,9 @@ def run_image(args):
     if img is None:
         raise SystemExit(f'사진을 열 수 없음: {args.image}')
     objs = detect_objects(img)
-    o = nearest(objs)
     base = args.base if args.base is not None else 90
-    plan = plan_grasp(o, base, load_table(), 0.0, args.force) if o is not None else None
-    print(f'물체 {len(objs)}개' + ('' if o is None else f", 가장 가까운 것 중심 ({o['cx']:.0f},{o['cy']:.0f})"))
+    o, plan = choose_plan(objs, base, load_table(), 0.0, args.force)
+    print(f'물체 {len(objs)}개' + ('' if o is None else f", 고른 물체 중심 ({o['cx']:.0f},{o['cy']:.0f})"))
     if plan:
         print(json.dumps(plan, ensure_ascii=False))
     out = args.out or os.path.join(HERE, 'results', 'auto_plan.jpg')
@@ -451,10 +542,13 @@ def main():
     ap.add_argument('--base', type=int, help='둘러보지 않고 이 1번 각도만 봄')
     ap.add_argument('--plan-only', action='store_true', help='찾고 계산만 하고 잡지 않음')
     ap.add_argument('--place-back', action='store_true', help='잡은 뒤 그 자리에 내려놓기')
-    ap.add_argument('--force', action='store_true', help='그리퍼보다 넓어 보여도 시도')
+    ap.add_argument('--force', action='store_true', help='그리퍼보다 넓거나 옆 물체와 가까워도 시도')
+    ap.add_argument('--close-px', type=int, help=f'윤곽 잇기 크기 (기본 {CLOSE_PX}). 물체가 하나뿐이고 흰 물체가 갈라지면 21')
     ap.add_argument('--image', help='로봇 없이 이 사진으로 계산만')
     ap.add_argument('--out', help='--image 결과 사진 경로')
     args = ap.parse_args()
+    if args.close_px:
+        globals()['CLOSE_PX'] = args.close_px   # detect_objects가 읽는 모듈 값 교체
     if args.image:
         run_image(args)
     elif args.cmd == 'calib':
