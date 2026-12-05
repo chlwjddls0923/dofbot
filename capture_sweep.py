@@ -1,0 +1,343 @@
+#!/usr/bin/env python3
+"""
+DofBot 자동 촬영 스크립트
+
+  p : 저장된 자세들을 돌며 자동 촬영 (저장된 자세가 없으면 기본 자세 사용, 도중에 s를 누르면 멈춤)
+  1/2/3 : 클래스 선택 (종이/비닐/플라스틱), 4 : mixed (여러 물체), 0 : background (빈 책상)
+  n : 다음 장면 번호 (물체를 바꾸거나 옮긴 뒤 누르기)
+  f : 토크 켜기/끄기 (끄면 손으로 팔을 움직일 수 있음. 팔이 떨어지지 않게 잡고 누를 것)
+  t : 지금 자세를 촬영 자세로 저장 (poses.json)
+  x : 마지막으로 저장한 자세 지우기
+  h : 홈 자세(전부 90도)로 이동
+  q : 종료
+
+실행:
+  python3 capture_sweep.py            # 실제 로봇
+  python3 capture_sweep.py --nogui    # 화면 없이 터미널 키 입력만 (SSH, Jupyter 터미널)
+  python3 capture_sweep.py --dry      # 로봇·카메라 없이 동작 시험
+"""
+import argparse
+import csv
+import json
+import os
+import select
+import sys
+import threading
+import time
+from datetime import datetime
+
+import cv2
+import numpy as np
+
+# ================= 설정 =================
+# USB 카메라 고정 경로 (/dev/video0은 CSI 포트라 안 됨. 번호는 재부팅 때 바뀔 수 있음)
+CAM_INDEX = '/dev/v4l/by-id/usb-Sonix_Technology_Co.__Ltd._USB_2.0_Camera-video-index0'
+I2C_BUS = 1                # DofBot 보드(0x15)가 연결된 버스 (Arm_Lib 기본값 7은 Jetson용)
+ARM_LIB_DIR = '/home/pi/colcon_ws/src/Arm_Lib'
+FRAME_W, FRAME_H = 640, 480
+JPEG_Q = 95
+MOVE_MS = 900              # 자세 사이 이동 시간 (ms)
+FIRST_MOVE_MS = 1500       # 촬영 시작 시 첫 자세로 갈 때는 천천히
+SETTLE_S = 0.4             # 도착 후 흔들림이 멈출 때까지 대기 (s)
+GRIP_OPEN = 90             # 촬영 중 그리퍼(6번) 각도
+HOME = [90, 90, 90, 90, 90, GRIP_OPEN]
+
+# 관절별 허용 범위 (도). 처음에는 좁게 두고, 직접 확인하면서 넓힐 것
+LIMITS = {
+    1: (30, 150),   # 바닥 회전
+    2: (40, 150),   # 어깨
+    3: (0, 120),    # 팔꿈치
+    4: (0, 120),    # 손목 위아래
+    5: (0, 180),    # 손목 회전
+    6: (10, 170),   # 그리퍼 (작을수록 벌어짐, 클수록 닫힘)
+}
+
+# 저장한 자세 하나마다 덧붙이는 변화 → 자세 1개당 5 x 3 = 15장
+YAW_OFFSETS = [-20, -10, 0, 10, 20]   # 1번에 더함
+WRIST_ANGLES = [90, 45, 135]          # 5번 값 (카메라가 돌아간 사진)
+
+# poses.json이 비어 있을 때 p로 바로 돌 기본 자세 (1~4번 관절만 의미 있음)
+# 지금 쉬는 자세 [90,150,0,0] 근처에서 팔을 뒤로 젖힌 상태로만 움직여 책상에 닿지 않게 함
+DEFAULT_POSES = [
+    [90, 150, 0, 0, 90, GRIP_OPEN],
+    [90, 135, 20, 25, 90, GRIP_OPEN],
+    [90, 120, 35, 35, 90, GRIP_OPEN],
+]
+
+CLASSES = {'0': 'background', '1': 'paper', '2': 'vinyl', '3': 'plastic', '4': 'mixed'}
+POSES_FILE = 'poses.json'
+# ========================================
+
+
+def clamp(joint, v):
+    lo, hi = LIMITS[joint]
+    return int(max(lo, min(hi, round(v))))
+
+
+class Arm:
+    """서보 통신을 한 곳에서만 하도록 감싼 클래스 (락으로 충돌 방지)."""
+
+    def __init__(self, dry=False):
+        self.dry = dry
+        self.lock = threading.Lock()
+        self.torque_on = True
+        if dry:
+            self.cur = list(HOME)
+        else:
+            if ARM_LIB_DIR not in sys.path:
+                sys.path.insert(0, ARM_LIB_DIR)
+            from Arm_Lib import Arm_Device
+            self.dev = Arm_Device(I2C_BUS)
+            time.sleep(0.1)
+
+    def write6(self, angles, ms):
+        a = [clamp(i + 1, v) for i, v in enumerate(angles)]
+        with self.lock:
+            if self.dry:
+                self.cur = list(a)
+            else:
+                self.dev.Arm_serial_servo_write6(*a, ms)
+        return a
+
+    def read6(self):
+        out = []
+        for j in range(1, 7):
+            v = None
+            for _ in range(3):           # 가끔 None이 와서 재시도
+                with self.lock:
+                    v = self.cur[j - 1] if self.dry else self.dev.Arm_serial_servo_read(j)
+                if v is not None:
+                    break
+                time.sleep(0.01)
+            out.append(v)
+        return out
+
+    def set_torque(self, on):
+        with self.lock:
+            if not self.dry:
+                self.dev.Arm_serial_set_torque(1 if on else 0)
+        self.torque_on = on
+
+
+class Camera:
+    def __init__(self, dry=False):
+        self.dry = dry
+        self.n = 0
+        if not dry:
+            self.cap = cv2.VideoCapture(CAM_INDEX, cv2.CAP_V4L2)
+            self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, FRAME_W)
+            self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, FRAME_H)
+            self.cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+            if not self.cap.isOpened():
+                sys.exit(f'카메라 {CAM_INDEX}번을 열 수 없음. ls /dev/video* 로 번호 확인')
+
+    def read(self):
+        if self.dry:
+            self.n += 1
+            img = np.full((FRAME_H, FRAME_W, 3), 60, np.uint8)
+            cv2.putText(img, f'DRY {self.n}', (20, 60), cv2.FONT_HERSHEY_SIMPLEX, 1.5, (255, 255, 255), 2)
+            return img
+        ok, f = self.cap.read()
+        return f if ok else None
+
+    def fresh(self):
+        """버퍼에 남은 이동 중 프레임을 버리고 지금 장면을 가져옴."""
+        f = None
+        for _ in range(1 if self.dry else 4):
+            f = self.read()
+        return f
+
+    def release(self):
+        if not self.dry:
+            self.cap.release()
+
+
+class Keys:
+    """화면이 있으면 OpenCV 창으로, 없으면 터미널에서 키를 읽음."""
+
+    def __init__(self, gui):
+        self.gui = gui
+        self.fd = None
+        if gui:
+            try:
+                cv2.namedWindow('dofbot', cv2.WINDOW_NORMAL)
+            except cv2.error:
+                print('화면을 열 수 없어 터미널 입력으로 바꿈')
+                self.gui = False
+        if not self.gui and sys.stdin.isatty():
+            import termios
+            import tty
+            self.fd = sys.stdin.fileno()
+            self.old = termios.tcgetattr(self.fd)
+            tty.setcbreak(self.fd)
+
+    def get(self, frame=None):
+        if self.gui:
+            if frame is not None:
+                cv2.imshow('dofbot', frame)
+            k = cv2.waitKey(1) & 0xFF
+            return None if k == 255 else chr(k).lower()
+        if self.fd is not None and select.select([sys.stdin], [], [], 0)[0]:
+            return sys.stdin.read(1).lower()
+        return None
+
+    def close(self):
+        if self.fd is not None:
+            import termios
+            termios.tcsetattr(self.fd, termios.TCSADRAIN, self.old)
+        if self.gui:
+            cv2.destroyAllWindows()
+
+
+class Recorder:
+    COLS = (['frame_id', 'file', 'timestamp', 'scene_id', 'class', 'pose_idx']
+            + [f'cmd_m{i}' for i in range(1, 7)] + [f'real_m{i}' for i in range(1, 7)])
+
+    def __init__(self, root):
+        self.dir = os.path.join(root, datetime.now().strftime('session_%Y%m%d_%H%M%S'))
+        os.makedirs(os.path.join(self.dir, 'images'), exist_ok=True)
+        self.f = open(os.path.join(self.dir, 'labels.csv'), 'w', newline='')
+        self.w = csv.writer(self.f)
+        self.w.writerow(self.COLS)
+        self.count = 0
+
+    def save(self, frame, scene_id, cls, pose_idx, cmd, real):
+        self.count += 1
+        name = f'{self.count:06d}.jpg'
+        cv2.imwrite(os.path.join(self.dir, 'images', name), frame, [cv2.IMWRITE_JPEG_QUALITY, JPEG_Q])
+        self.w.writerow([self.count, f'images/{name}', f'{time.time():.3f}', scene_id, cls, pose_idx]
+                        + cmd + ['' if v is None else v for v in real])
+        self.f.flush()
+
+    def close(self):
+        self.f.close()
+
+
+def load_poses():
+    if os.path.exists(POSES_FILE):
+        with open(POSES_FILE) as f:
+            return json.load(f)
+    return []
+
+
+def save_poses(poses):
+    with open(POSES_FILE, 'w') as f:
+        json.dump(poses, f, indent=1)
+
+
+def build_plan(poses):
+    """자세 목록 → 실제로 찍을 각도 목록. 순서가 매번 같아서 배경 사진과 짝을 맞출 수 있음."""
+    plan = []
+    for pi, p in enumerate(poses):
+        for dy in YAW_OFFSETS:
+            for w in WRIST_ANGLES:
+                q = list(p[:6])
+                q[0] += dy
+                q[4] = w
+                q[5] = GRIP_OPEN
+                plan.append((pi, [clamp(j + 1, v) for j, v in enumerate(q)]))
+    return plan
+
+
+def overlay(frame, st, rec, msg=''):
+    if frame is None:
+        return None
+    v = frame.copy()
+    lines = [f'class={st["cls"]}  scene={st["scene"]}  poses={len(st["poses"])}  saved={rec.count}',
+             f'torque={"ON" if st["torque"] else "OFF"}  {msg}']
+    for i, t in enumerate(lines):
+        cv2.putText(v, t, (10, 25 + 25 * i), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 0), 2)
+    return v
+
+
+def sweep(arm, cam, keys, rec, st):
+    poses = st['poses'] or DEFAULT_POSES
+    if not st['poses']:
+        print(f'저장된 자세가 없어 기본 자세 {len(DEFAULT_POSES)}개로 촬영 (t로 저장하면 그 자세를 사용)')
+    plan = build_plan(poses)
+    if not st['torque']:
+        arm.set_torque(True)
+        st['torque'] = True
+    print(f'촬영 시작: {len(plan)}장, class={st["cls"]}, scene={st["scene"]} (s: 중지)')
+    t0 = time.time()
+    for k, (pi, q) in enumerate(plan):
+        ms = FIRST_MOVE_MS if k == 0 else MOVE_MS
+        cmd = arm.write6(q, ms)
+        t_end = time.time() + ms / 1000 + SETTLE_S
+        while time.time() < t_end:                 # 기다리는 동안에도 화면 갱신, 중지 키 확인
+            key = keys.get(overlay(cam.read(), st, rec, f'{k + 1}/{len(plan)}'))
+            if key in ('s', 'q'):
+                print(f'중지: {k}/{len(plan)}장 저장')
+                return
+            time.sleep(0.03)
+        frame = cam.fresh()
+        if frame is None:
+            print('프레임 읽기 실패, 건너뜀')
+            continue
+        rec.save(frame, st['scene'], st['cls'], pi, cmd, arm.read6())
+    print(f'완료: {len(plan)}장, {time.time() - t0:.0f}초 → {rec.dir}')
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--dry', action='store_true', help='로봇·카메라 없이 시험')
+    ap.add_argument('--nogui', action='store_true', help='화면 없이 터미널 키 입력')
+    ap.add_argument('--out', default='dataset')
+    args = ap.parse_args()
+
+    gui = (not args.nogui) and bool(os.environ.get('DISPLAY'))
+    arm, cam = Arm(args.dry), Camera(args.dry)
+    keys = Keys(gui)
+    rec = Recorder(args.out)
+    st = {'cls': 'background', 'scene': 1, 'poses': load_poses(), 'torque': True}
+    print(__doc__)
+    print(f'저장 위치: {rec.dir} / 저장된 자세 {len(st["poses"])}개')
+
+    try:
+        while True:
+            key = keys.get(overlay(cam.read(), st, rec))
+            if key is None:
+                time.sleep(0.01 if gui else 0.05)
+                continue
+            if key == 'q':
+                break
+            elif key in CLASSES:
+                st['cls'] = CLASSES[key]
+                print('class =', st['cls'])
+            elif key == 'n':
+                st['scene'] += 1
+                print('scene =', st['scene'])
+            elif key == 'f':
+                st['torque'] = not st['torque']
+                arm.set_torque(st['torque'])
+                print('토크', 'ON' if st['torque'] else 'OFF (팔을 손으로 잡고 있을 것)')
+            elif key == 't':
+                a = arm.read6()
+                if None in a:
+                    print('각도 읽기 실패, 다시 시도:', a)
+                else:
+                    st['poses'].append(a)
+                    save_poses(st['poses'])
+                    print(f'자세 {len(st["poses"])} 저장: {a}')
+            elif key == 'x' and st['poses']:
+                print('삭제:', st['poses'].pop())
+                save_poses(st['poses'])
+            elif key == 'h':
+                if not st['torque']:
+                    arm.set_torque(True)
+                    st['torque'] = True
+                arm.write6(HOME, FIRST_MOVE_MS)
+                print('홈으로 이동')
+            elif key == 'p':
+                sweep(arm, cam, keys, rec, st)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        keys.close()
+        cam.release()
+        rec.close()
+        print(f'종료. 총 {rec.count}장 → {rec.dir}')
+
+
+if __name__ == '__main__':
+    main()
