@@ -33,6 +33,8 @@ from datetime import datetime
 import cv2
 import numpy as np
 
+from grasp import plan_descent
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 CALIB_FILE = os.path.join(HERE, 'calib_y_to_r.json')
 OUT_DIR = os.path.join(HERE, 'results', 'auto')
@@ -54,7 +56,7 @@ Y_TO_R = [(286, 20.7), (400, 15.0), (458, 12.5)]
 # 높이 h인 물체의 윗면은 실제보다 멀리 계산됨 → r = r_평면 - (r_평면 - CAM_R) * h / CAM_Z
 # (종이: 화면 가운데 y=240, 높이 약 4cm, 실제 18cm로 맞춘 값)
 CAM_R, CAM_Z = 6.0, 13.0
-R_MIN, R_MAX = 9.0, 16.0     # 그리퍼를 수직으로 세워 내릴 수 있는 거리
+R_MAX = 16.0                 # 그리퍼를 수직으로 세워 내릴 수 있는 가장 먼 거리 (그 밖은 기울여 잡기, grasp.plan_descent)
 TABLE_Z = -4.0               # 모델 높이에서 책상 (처짐·링크 오차로 -4 ~ -4.5)
 PX_PER_CM_K = 635.0          # 화면 px/cm ≈ K / r  (USB 2cm ≈ 100px @ r 12.5)
 NARROW_CM, MAX_WIDTH_CM = 3.0, 6.5   # 그리퍼 최대로 벌리면 약 6cm
@@ -250,19 +252,42 @@ def plan_grasp(obj, base, table, h_hint=0.0, force=False, others=()):
         close = min(170, open_angle + 40)
     if room < width + 2 * OPEN_MARGIN_CM:
         notes.append(f'옆 물체 때문에 덜 벌림 (양쪽 여유 {min(cl):.1f}cm → 간격 {gap:.1f}cm)')
+    # 내려가는 방법: 수직(약 10~16cm), 아니면 손가락이 좌우로 닫힐 때만 기울여서 (arm_ik.descent_plan)
+    dp = plan_descent(r, wrist, gap)
+    long_cm = long_px / px_per_cm(r)
+    grip_deg = sa                                                 # 손가락이 닫히는 화면 방향
+    cl2 = side_clearance(np.array([px, py]), la, sa, others, px_per_cm(r))   # 긴 축 방향의 옆 물체
+    room2 = 2 * (min(cl2) - FINGER_CM - NEIGHBOR_SAFE_CM)
+    if dp['mode'] is None and long_cm + 2 * MIN_MARGIN_CM <= min(grip_gap(10), room2):
+        # 짧은 변으로 잡으면 손가락이 앞뒤로 닫혀 기울기 때문에 못 잡음 → 긴 변이 그리퍼에 들어가면 긴 변으로
+        w2 = max(0, min(180, int(round(90 + la))))
+        g2 = min(long_cm + 2 * OPEN_MARGIN_CM, grip_gap(10), room2)
+        dp2 = plan_descent(r, w2, g2)
+        if dp2['mode'] is not None:
+            notes.append(f'짧은 변은 기울기 때문에 안 돼서 긴 변({long_cm:.1f}cm)으로 잡음 (손목 {wrist} → {w2})')
+            wrist, gap, width, dp, cl, room = w2, g2, long_cm, dp2, cl2, room2
+            grip_deg = la
+            open_angle = max(10, min(170, grip_angle(gap)))
+            close = CLOSE_NARROW if width < NARROW_CM else CLOSE_NORMAL
+            if close - open_angle < 20:
+                close = min(170, open_angle + 40)
+    if dp['mode'] in ('tilt', 'tilt_var'):
+        notes.append(f"수직이 안 되는 거리 → 손가락이 좌우로 닫히게 {dp['tilt']}도 기울여 잡음 "
+                     f"(두 손가락 높이 차 {dp['dz']}cm)")
+    if dp['floor'] is not None and dp['floor'] > TABLE_Z + 0.5:
+        notes.append(f"이 거리에서는 모델 높이 {dp['floor']}cm까지만 내려감 (책상 {TABLE_Z}) → 아주 납작한 물체는 놓칠 수 있음")
     skip = None
-    if r > R_MAX + 0.5:
-        skip = f'거리 {r:.1f}cm: 수직으로 내릴 수 없음 (약 {R_MIN:.0f}~{R_MAX:.0f}cm). 물체를 로봇 가까이 옮겨 주세요'
-    elif r < R_MIN:
-        skip = f'거리 {r:.1f}cm: 너무 가까움'
+    if dp['mode'] is None:
+        skip = f'거리 {r:.1f}cm 손목 {wrist}: {dp["why"]}'
     elif width > MAX_WIDTH_CM and not force:
         skip = f'폭 약 {width:.1f}cm: 그리퍼(최대 약 6cm)보다 넓음 (--force로 무시)'
     elif room < width + 2 * MIN_MARGIN_CM and not force:      # 옆 물체 때문에 손가락 들어갈 자리가 없음
         skip = f'옆 물체와 너무 가까움 (손가락이 들어갈 자리 부족, 여유 {min(cl):.1f}cm)'
-    return {'base': grasp_base, 'r': round(r, 1), 'wrist': wrist, 'open': open_angle, 'gap_cm': round(gap, 1),
+    return {'base': grasp_base, 'r': round(r, 1), 'wrist': wrist, 'mode': dp['mode'], 'tilt': dp['tilt'],
+            'open': open_angle, 'gap_cm': round(gap, 1),
             'clear_cm': [round(c, 1) if c != float('inf') else None for c in cl],
             'close': close, 'width_cm': round(width, 1),
-            'long_deg': round(la), 'short_deg': round(sa), 'ratio': round(ratio, 2), 'point': (round(px), round(py)),
+            'long_deg': round(la), 'short_deg': round(sa), 'grip_deg': round(grip_deg), 'ratio': round(ratio, 2), 'point': (round(px), round(py)),
             'h_hint': h_hint, 'skip': skip, 'notes': notes}
 
 
@@ -293,7 +318,8 @@ def draw_plan(img, obj, plan):
         cv2.circle(vis, plan['point'], 6, (0, 0, 255), -1)
         txt = (f"base {plan['base']}  r {plan['r']}cm  wrist {plan['wrist']}  open {plan['open']}"
                f"({plan['gap_cm']}cm)  close {plan['close']}  w {plan['width_cm']}cm")
-        u = np.array([math.cos(math.radians(plan['short_deg'])), math.sin(math.radians(plan['short_deg']))])
+        g = math.radians(plan.get('grip_deg', plan['short_deg']))
+        u = np.array([math.cos(g), math.sin(g)])
         half = plan['gap_cm'] / 2 * px_per_cm(plan['r'])
         p = np.array(plan['point'], float)
         for sgn in (1, -1):                                       # 벌린 손가락 위치 표시
@@ -461,7 +487,7 @@ def run(args):
                 break
             try:
                 res = grasp(robot.arm, plan['base'], plan['r'], plan['wrist'], plan['close'], safe=True,
-                            open_angle=plan['open'], log=lambda s: print('  ' + s))
+                            open_angle=plan['open'], gap_cm=plan['gap_cm'], log=lambda s: print('  ' + s))
             except Unreachable as e:
                 print('  ' + str(e))
                 outcome = 'unreachable'
