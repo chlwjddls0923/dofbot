@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+*.bak
+# 모델 파일 (공개 모델, 직접 받아서 models/에 넣기)
+models/
+# 실행 결과물
+results/
+scans/
+dataset/
+jog_snaps/
