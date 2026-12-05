@@ -89,6 +89,10 @@ class Arm:
             from Arm_Lib import Arm_Device
             self.dev = Arm_Device(I2C_BUS)
             time.sleep(0.1)
+            # Yahboom 앱 자동 실행을 끈 뒤로는 부팅 때 서보를 깨워 주는 코드가 없음.
+            # 토크가 꺼진 채면 명령을 보내도 팔이 안 움직이므로 시작할 때 항상 켬
+            self.dev.Arm_serial_set_torque(1)
+            time.sleep(0.1)
 
     def write6(self, angles, ms):
         a = [clamp(i + 1, v) for i, v in enumerate(angles)]
