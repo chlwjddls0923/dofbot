@@ -1,0 +1,469 @@
+#!/usr/bin/env python3
+"""
+모델 없이(규칙만으로) 책상 위 물체를 찾아서 잡기
+
+11/27~11/30에 Claude가 사진을 보며 손으로 한 과정을 그대로 규칙으로 옮긴 것.
+  ① 관찰 자세 [1번, 120, 0, 1]에서 1번을 45~135도로 돌리며 물체 찾기 (책상 색과 다른 영역 + 윤곽선)
+  ② 가장 가까운 물체를 화면 가운데로 (1번 1도 ≈ 화면 17px)
+  ③ 화면 y 위치 → 거리 r (기준점 표, 보정으로 늘릴 수 있음)
+  ④ 최소 외접 사각형으로 짧은 변 방향 → 손목 = 90 + 짧은 변 각도, 폭 → 그리퍼 닫는 각도
+  ⑤ grasp.py: 8cm부터 닿는지 확인하며 내려가다가 수직 고정 → 닿으면 닫고 들어올리기
+  ⑥ 잡혔는지 확인: 그리퍼가 덜 닫혔거나, 팔을 10도 돌려도 물체가 화면 같은 자리에 남으면 성공
+  ⑦ 실패하면 다시 찾아서 한 번 더 (높은 물체였으면 거리 보정)
+
+실행:
+  python3 auto_grasp.py                    # 찾기 → 잡기 → 확인 (실패하면 1번 더)
+  python3 auto_grasp.py --place-back       # 잡은 뒤 그 자리에 다시 내려놓기
+  python3 auto_grasp.py --base 110         # 둘러보지 않고 1번 110 방향만 보기
+  python3 auto_grasp.py --plan-only        # 찾고 계산만 하고 잡지 않음 (처음 시험할 때 추천)
+  python3 auto_grasp.py --image a.jpg      # 로봇 없이: 관찰 자세에서 찍은 사진 한 장으로 계산만
+  python3 auto_grasp.py calib 13.0         # 거리 보정: 납작한 물체를 로봇 중심에서 13.0cm에 두고 실행
+결과: results/auto/ep_날짜시간/ (둘러본 사진, 목표 표시 사진, 확인 사진, result.json)
+      results/auto_grasp_log.jsonl (시도마다 한 줄)
+"""
+import argparse
+import json
+import math
+import os
+import time
+from datetime import datetime
+
+import cv2
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+CALIB_FILE = os.path.join(HERE, 'calib_y_to_r.json')
+OUT_DIR = os.path.join(HERE, 'results', 'auto')
+
+# ================= 설정 (근거는 대화 기록 11/27~11/30) =================
+OBS = (120, 0, 1)            # 관찰 자세 2·3·4번. 그리퍼 끝은 약 12cm 앞, 7cm 높이
+OBS_WRIST, OBS_GRIP = 90, 10
+SCAN_BASES = list(range(45, 136, 15))   # 135도 넘으면 다른 책상이 보임
+BASE_RANGE = (30, 150)       # capture_sweep.LIMITS[1]
+FRAME_W, FRAME_H = 640, 480
+PX_PER_DEG = 17.0            # 1번 1도 ≈ 화면 17px (11/27 스캔)
+CENTER_TOL_PX = 15
+CENTER_ITERS = 3
+
+# 관찰 자세에서 화면 y(px) → 로봇 회전축에서 거리 r(cm). 납작한 물체 기준
+#   (458, 12.5) USB 성공 11/27 / (400, 15.0) 종이 상자 성공 11/27 / (286, 20.7) USB 위치(사용자 관찰)
+# calib_y_to_r.json에 기준점이 2개 이상 있으면 그것을 대신 씀
+Y_TO_R = [(286, 20.7), (400, 15.0), (458, 12.5)]
+# 높이 h인 물체의 윗면은 실제보다 멀리 계산됨 → r = r_평면 - (r_평면 - CAM_R) * h / CAM_Z
+# (종이: 화면 가운데 y=240, 높이 약 4cm, 실제 18cm로 맞춘 값)
+CAM_R, CAM_Z = 6.0, 13.0
+R_MIN, R_MAX = 9.0, 16.0     # 그리퍼를 수직으로 세워 내릴 수 있는 거리
+TABLE_Z = -4.0               # 모델 높이에서 책상 (처짐·링크 오차로 -4 ~ -4.5)
+PX_PER_CM_K = 635.0          # 화면 px/cm ≈ K / r  (USB 2cm ≈ 100px @ r 12.5)
+NARROW_CM, MAX_WIDTH_CM = 3.0, 6.5   # 그리퍼 최대로 벌리면 약 6cm
+CLOSE_NARROW, CLOSE_NORMAL = 165, 120
+STALL_DEG = 4                # 닫기 명령보다 이만큼 덜 닫히면 무언가 잡음 (단단한 물체만)
+ELONGATED = 1.3              # 긴 변/짧은 변 비율이 이보다 크면 '긴 물체' (끝부분 잡기 규칙 적용)
+WRIST_RATIO = 1.1            # 이보다 크면 손목을 짧은 변에 맞춤. 둥근 물체는 돌려도 손해 없어서 낮게
+                             # (11/27 흰 상자는 일부만 검출돼 비율 1.16 → 1.3 기준이면 손목 90으로 틀림)
+GRIP_MARGIN_CM = 1.5         # 긴 물체의 끝을 잡을 때 끝에서 이만큼 안쪽
+BOTTOM_PICK_Y = 455          # 화면 아래로 잘린 물체는 이 높이(로봇 쪽 끝 근처)를 잡음
+DET_THR = 28                 # 책상 색과의 차이 기준 (Lab). 흰 물체를 못 찾으면 낮추기
+MIN_AREA = 2500
+NEAR_Y = 300                 # 물체 아래끝이 이보다 위(먼 곳)면 무시 (책상 밖 배경 제거)
+HOLD_IOU = 0.5
+HOLD_X = (160, 480)          # 잡힌 물체로 볼 화면 x 범위
+CHECK_ROT = 10               # 잡혔는지 확인할 때 1번을 돌리는 각도
+MAX_ATTEMPTS = 2
+# =====================================================================
+
+
+# ---------- 거리 환산 ----------
+def load_table():
+    if os.path.exists(CALIB_FILE):
+        with open(CALIB_FILE) as f:
+            pts = [tuple(p) for p in json.load(f)]
+        if len(pts) >= 2:
+            return sorted(pts)
+    return sorted(Y_TO_R)
+
+
+def y_to_r(y, table):
+    """화면 y → 거리. 표 사이는 직선으로 잇고, 표 밖은 끝 구간의 기울기로 연장."""
+    ys = [p[0] for p in table]
+    i = 0 if y < ys[0] else len(table) - 2 if y >= ys[-1] else max(j for j in range(len(ys) - 1) if ys[j] <= y)
+    (y0, r0), (y1, r1) = table[i], table[i + 1]
+    return r0 + (r1 - r0) * (y - y0) / (y1 - y0)
+
+
+def correct_height(r_flat, h):
+    return r_flat - (r_flat - CAM_R) * h / CAM_Z if h > 0 else r_flat
+
+
+def px_per_cm(r):
+    return PX_PER_CM_K / max(r, 5.0)
+
+
+# ---------- 물체 찾기 (모델 없음) ----------
+def detect_objects(img, thr=DET_THR):
+    """책상 색과 다른 영역 + 윤곽선 → 구멍 메우기 → 덩어리별 볼록 껍질."""
+    h, w = img.shape[:2]
+    blur = cv2.GaussianBlur(img, (7, 7), 0)
+    lab = cv2.cvtColor(blur, cv2.COLOR_BGR2LAB).astype(np.float32)
+    ref = np.median(lab[h // 3:].reshape(-1, 3), axis=0)          # 화면 아래 2/3의 중앙값 = 책상 색
+    d = lab - ref
+    dist = np.sqrt((0.5 * d[..., 0]) ** 2 + d[..., 1] ** 2 + d[..., 2] ** 2)   # 밝기 차이는 절반만 (그림자, 조명)
+    m = (dist > thr).astype(np.uint8)
+    edges = cv2.Canny(cv2.cvtColor(blur, cv2.COLOR_BGR2GRAY), 50, 130)
+    m |= (edges > 0).astype(np.uint8)
+    m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((21, 21), np.uint8))
+    if m[0, 0] == 0:                                              # 구멍 메우기 (흰 물체 안쪽)
+        ff = m.copy()
+        cv2.floodFill(ff, np.zeros((h + 2, w + 2), np.uint8), (0, 0), 1)
+        m |= (1 - ff).astype(np.uint8)
+    m = cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((11, 11), np.uint8))
+    objs = []
+    for c in cv2.findContours(m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)[0]:
+        area = cv2.contourArea(c)
+        x, y, bw, bh = cv2.boundingRect(c)
+        if area < MIN_AREA or area > 0.6 * h * w or y + bh < NEAR_Y:
+            continue
+        hull = cv2.convexHull(c)
+        mask = np.zeros((h, w), np.uint8)
+        cv2.drawContours(mask, [hull], -1, 1, -1)
+        mo = cv2.moments(hull)
+        objs.append({'hull': hull, 'mask': mask, 'area': float(area), 'bbox': (x, y, bw, bh),
+                     'cx': mo['m10'] / mo['m00'], 'cy': mo['m01'] / mo['m00'],
+                     'bottom': y + bh, 'touches_bottom': y + bh >= h - 2})
+    return objs
+
+
+def nearest(objs):
+    """로봇에 가장 가까운(화면 아래쪽) 물체."""
+    return max(objs, key=lambda o: (o['bottom'], o['area'])) if objs else None
+
+
+# ---------- 잡기 계획 ----------
+def rect_angles(hull):
+    """최소 외접 사각형 → (긴 변 각도, 짧은 변 각도, 긴 변 px, 짧은 변 px). 각도는 화면 가로 기준, -90~90."""
+    (cx, cy), (w, h), a = cv2.minAreaRect(hull)
+    la = a if w >= h else a + 90
+    la = ((la + 90) % 180) - 90
+    sa = ((la + 180) % 180) - 90
+    return la, sa, max(w, h), min(w, h)
+
+
+def plan_grasp(obj, base, table, h_hint=0.0, force=False):
+    la, sa, long_px, short_px = rect_angles(obj['hull'])
+    ratio = long_px / max(short_px, 1)
+    mask = obj['mask']
+    # 잡을 지점: 기본은 보이는 부분의 중심.
+    # 화면 아래로 잘린 "긴" 물체만 로봇 쪽 끝 근처를 잡음 (11/27 USB 성공: 보이는 중심보다 아래)
+    # 둥근 물체는 잘려도 보이는 중심이 실제 중심에 더 가까움 (11/27 컵: 중심 y≈356 → 실제 18cm)
+    if obj['touches_bottom'] and ratio >= ELONGATED:
+        xs = np.where(mask[BOTTOM_PICK_Y] > 0)[0]
+        px, py = (float(xs.mean()) if len(xs) else obj['cx']), float(BOTTOM_PICK_Y)
+    else:
+        px, py = obj['cx'], obj['cy']
+    r = correct_height(y_to_r(py, table), h_hint)
+    notes = []
+    # 너무 먼 긴 물체(병, 팩): 긴 축을 따라 로봇 쪽으로 옮겨서 끝부분을 잡음 (11/27 음료 팩, 11/30 병)
+    if r > R_MAX and ratio >= ELONGATED:
+        d = np.array([math.cos(math.radians(la)), math.sin(math.radians(la))])
+        if d[1] < 0:
+            d = -d
+        p = np.array([px, py])
+        while True:
+            q = p + d * 5
+            margin = GRIP_MARGIN_CM * px_per_cm(y_to_r(q[1], table))
+            end = q + d * margin
+            if not (0 <= end[0] < FRAME_W and 0 <= end[1] < FRAME_H) or mask[int(end[1]), int(end[0])] == 0:
+                break
+            p = q
+            if correct_height(y_to_r(p[1], table), h_hint) <= R_MAX:
+                break
+        if p[1] != py:
+            notes.append(f'긴 물체라 로봇 쪽 끝부분을 잡음 (y {py:.0f} → {p[1]:.0f})')
+        px, py = float(p[0]), float(p[1])
+        r = correct_height(y_to_r(py, table), h_hint)
+    grasp_base = int(round(base - (px - FRAME_W / 2) / PX_PER_DEG))
+    wrist = int(round(90 + sa)) if ratio >= WRIST_RATIO else 90
+    wrist = max(0, min(180, wrist))
+    width = short_px / px_per_cm(r)
+    close = CLOSE_NARROW if width < NARROW_CM else CLOSE_NORMAL
+    skip = None
+    if r > R_MAX + 0.5:
+        skip = f'거리 {r:.1f}cm: 수직으로 내릴 수 없음 (약 {R_MIN:.0f}~{R_MAX:.0f}cm). 물체를 로봇 가까이 옮겨 주세요'
+    elif r < R_MIN:
+        skip = f'거리 {r:.1f}cm: 너무 가까움'
+    elif width > MAX_WIDTH_CM and not force:
+        skip = f'폭 약 {width:.1f}cm: 그리퍼(최대 약 6cm)보다 넓음 (--force로 무시)'
+    return {'base': grasp_base, 'r': round(r, 1), 'wrist': wrist, 'close': close, 'width_cm': round(width, 1),
+            'long_deg': round(la), 'short_deg': round(sa), 'ratio': round(ratio, 2), 'point': (round(px), round(py)),
+            'h_hint': h_hint, 'skip': skip, 'notes': notes}
+
+
+def draw_plan(img, obj, plan):
+    vis = img.copy()
+    if obj is not None:
+        cv2.drawContours(vis, [obj['hull']], -1, (0, 255, 0), 2)
+        box = cv2.boxPoints(cv2.minAreaRect(obj['hull'])).astype(int)
+        cv2.drawContours(vis, [box], -1, (255, 200, 0), 1)
+    cv2.line(vis, (FRAME_W // 2, 0), (FRAME_W // 2, FRAME_H), (255, 0, 255), 1)
+    if plan:
+        cv2.circle(vis, plan['point'], 6, (0, 0, 255), -1)
+        txt = f"base {plan['base']}  r {plan['r']}cm  wrist {plan['wrist']}  close {plan['close']}  w {plan['width_cm']}cm"
+        cv2.putText(vis, txt, (8, 22), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (0, 0, 255), 2)
+        if plan['skip']:
+            cv2.putText(vis, 'SKIP', (8, 48), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 255), 2)
+    return vis
+
+
+# ---------- 잡혔는지 확인 ----------
+def hold_iou(img_a, img_b):
+    """팔을 돌리기 전후 사진에서, 같은 자리에 겹쳐 남은 물체의 IoU 최댓값.
+    책상 위 물체는 돌린 만큼(약 170px) 밀려나고, 그리퍼에 잡힌 물체는 카메라와 함께 움직여 제자리."""
+    best = 0.0
+    # 잡힌 물체는 그리퍼 위치(화면 가운데 아래)에 보임. 화면 구석에 늘 보이는 것(그리퍼 끝·케이블)은 제외
+    # (11/27 스캔 사진 오른쪽 아래 구석 조각이 팔을 돌려도 제자리 → 잡힌 것으로 잘못 판정했었음)
+    for a in [o for o in detect_objects(img_a) if HOLD_X[0] <= o['cx'] <= HOLD_X[1]]:
+        for b in detect_objects(img_b):
+            inter = int((a['mask'] & b['mask']).sum())
+            union = int((a['mask'] | b['mask']).sum())
+            best = max(best, inter / union if union else 0.0)
+    return best
+
+
+# ---------- 로봇 ----------
+class Robot:
+    def __init__(self):
+        from capture_sweep import Arm
+        from detect_yolo import open_camera
+        self.arm = Arm()
+        self.cam = open_camera()
+        self.cur = None
+
+    def go(self, q, ms=None):
+        if ms is None:
+            jump = max(abs(a - b) for a, b in zip(q, self.cur)) if self.cur else 60
+            ms = max(600, int(jump * 25))
+        self.cur = self.arm.write6(list(q), ms)
+        time.sleep(ms / 1000 + 0.4)
+
+    def look(self, base, ms=None):
+        self.go([base, *OBS, OBS_WRIST, OBS_GRIP], ms)
+        return self.frame()
+
+    def frame(self):
+        f = None
+        for _ in range(5):                      # 이동 중에 쌓인 흔들린 프레임 버림
+            ok, f = self.cam.read()
+        if f is None:
+            raise SystemExit('카메라 프레임 읽기 실패')
+        return f
+
+    def close(self):
+        self.cam.release()
+
+
+def clamp_base(b):
+    return int(max(BASE_RANGE[0], min(BASE_RANGE[1], round(b))))
+
+
+def find_and_center(robot, ep, bases, try_no):
+    """둘러보며 가장 가까운 물체를 찾고 화면 가운데로 맞춤 → (base, 물체, 사진)."""
+    best = None
+    for i, b in enumerate(bases):
+        img = robot.look(b, 1500 if i == 0 else None)
+        ep.save(f'try{try_no}_scan_b{b:03d}.jpg', img)
+        o = nearest(detect_objects(img))
+        print(f'  1번 {b:3d}: ' + ('물체 없음' if o is None else f"물체 중심 ({o['cx']:.0f},{o['cy']:.0f}) 아래끝 y={o['bottom']}"))
+        if o is not None and (best is None or o['bottom'] > best[1]['bottom']):
+            best = (b, o, img)
+    if best is None:
+        return None
+    b, o, img = best
+    for _ in range(CENTER_ITERS):
+        dx = o['cx'] - FRAME_W / 2
+        if abs(dx) <= CENTER_TOL_PX:
+            break
+        nb = clamp_base(b - dx / PX_PER_DEG)
+        if nb == b:
+            break
+        expect = o['cx'] + (nb - b) * PX_PER_DEG
+        img = robot.look(nb)
+        objs = detect_objects(img)
+        if not objs:
+            print('  가운데로 맞추다가 물체를 놓침')
+            return None
+        o = min(objs, key=lambda q: abs(q['cx'] - expect) + abs(q['bottom'] - o['bottom']))
+        b = nb
+        print(f'  1번 {b} 로 맞춤: 물체 중심 x={o["cx"]:.0f}')
+    return b, o, img
+
+
+class Episode:
+    def __init__(self):
+        self.dir = os.path.join(OUT_DIR, datetime.now().strftime('ep_%Y%m%d_%H%M%S'))
+        os.makedirs(self.dir, exist_ok=True)
+        self.data = {'start': time.time(), 'tries': []}
+
+    def save(self, name, img):
+        cv2.imwrite(os.path.join(self.dir, name), img)
+
+    def finish(self, outcome):
+        self.data['outcome'] = outcome
+        self.data['end'] = time.time()
+        with open(os.path.join(self.dir, 'result.json'), 'w') as f:
+            json.dump(self.data, f, ensure_ascii=False, indent=1, default=str)
+        with open(os.path.join(HERE, 'results', 'auto_grasp_log.jsonl'), 'a') as f:
+            f.write(json.dumps({'ep': os.path.basename(self.dir), 'outcome': outcome,
+                                'tries': self.data['tries']}, ensure_ascii=False, default=str) + '\n')
+
+
+def check_held(robot, res, ep, try_no):
+    """그리퍼 각도와 사진 두 장(팔을 10도 돌리기 전후)으로 잡혔는지 판단."""
+    stall = res['grip_real'] is not None and res['close'] - res['grip_real'] >= STALL_DEG
+    q = list(robot.cur)
+    a = robot.frame()
+    q2 = list(q)
+    q2[0] = q[0] + CHECK_ROT if q[0] + CHECK_ROT <= BASE_RANGE[1] else q[0] - CHECK_ROT
+    robot.go(q2, 900)
+    b = robot.frame()
+    robot.go(q, 900)
+    ep.save(f'try{try_no}_check_a.jpg', a)
+    ep.save(f'try{try_no}_check_b.jpg', b)
+    iou = hold_iou(a, b)
+    ok = stall or iou >= HOLD_IOU
+    why = f'그리퍼 cmd {res["close"]} real {res["grip_real"]} ({"덜 닫힘" if stall else "끝까지 닫힘"}), ' \
+          f'돌려도 제자리에 남은 물체 IoU {iou:.2f}'
+    return ok, why, {'stall': stall, 'iou': round(iou, 2)}
+
+
+def run(args):
+    from grasp import grasp, release, Unreachable, HOVER_Z, GRIP_OPEN, move
+    table = load_table()
+    ep = Episode()
+    robot = Robot()
+    outcome, h_hint = 'not_found', 0.0
+    bases = [clamp_base(args.base)] if args.base is not None else SCAN_BASES
+    try:
+        for t in range(1, MAX_ATTEMPTS + 1):
+            print(f'[{t}/{MAX_ATTEMPTS}] 물체 찾기')
+            found = find_and_center(robot, ep, bases, t)
+            if found is None:
+                print('잡을 물체를 찾지 못함')
+                outcome = 'not_found'
+                break
+            base, obj, img = found
+            plan = plan_grasp(obj, base, table, h_hint, args.force)
+            ep.save(f'try{t}_target.jpg', draw_plan(img, obj, plan))
+            print(f"  계획: 1번 {plan['base']}, 거리 {plan['r']}cm, 손목 {plan['wrist']}, 닫기 {plan['close']} "
+                  f"(폭 약 {plan['width_cm']}cm, 긴변 {plan['long_deg']}도, 비율 {plan['ratio']})")
+            for n in plan['notes']:
+                print('  ' + n)
+            rec = {'try': t, 'plan': {k: v for k, v in plan.items()}}
+            ep.data['tries'].append(rec)
+            if plan['skip']:
+                print('  잡지 않음: ' + plan['skip'])
+                outcome = 'skipped'
+                break
+            if args.plan_only:
+                print('  --plan-only: 잡지 않고 끝냄')
+                outcome = 'plan_only'
+                break
+            try:
+                res = grasp(robot.arm, plan['base'], plan['r'], plan['wrist'], plan['close'], safe=True,
+                            log=lambda s: print('  ' + s))
+            except Unreachable as e:
+                print('  ' + str(e))
+                outcome = 'unreachable'
+                break
+            robot.cur = res['lifted']
+            ok, why, chk = check_held(robot, res, ep, t)
+            rec.update({'grasp': res, 'check': chk, 'ok': ok})
+            print(('  성공: ' if ok else '  실패: ') + why)
+            if ok:
+                outcome = 'success'
+                if args.place_back:
+                    release(robot.arm, res, log=lambda s: print('  ' + s))
+                    robot.cur = None
+                    robot.look(plan['base'], 1200)
+                break
+            outcome = 'failed'
+            # 실패: 그리퍼 열고 관찰 자세로. 책상보다 2cm 이상 위에서 닿았으면 높은 물체 → 다음 거리 계산에 반영
+            q = list(robot.cur)
+            q[5] = GRIP_OPEN
+            robot.go(q, 800)
+            if res['contact_z'] is not None and res['contact_z'] - TABLE_Z >= 2.0:
+                h_hint = res['contact_z'] - TABLE_Z
+                print(f'  책상보다 {h_hint:.1f}cm 위에서 닿음 → 높은 물체로 보고 거리를 다시 계산')
+            bases = [plan['base']]                  # 다시 찾을 때는 같은 방향부터
+    finally:
+        robot.close()
+        ep.finish(outcome)
+        print(f'결과: {outcome}  기록: {ep.dir}')
+
+
+def run_image(args):
+    """로봇 없이 사진 한 장으로 검출과 계획만 (관찰 자세에서 찍은 사진이어야 함)."""
+    img = cv2.imdecode(np.fromfile(args.image, np.uint8), cv2.IMREAD_COLOR)
+    if img is None:
+        raise SystemExit(f'사진을 열 수 없음: {args.image}')
+    objs = detect_objects(img)
+    o = nearest(objs)
+    base = args.base if args.base is not None else 90
+    plan = plan_grasp(o, base, load_table(), 0.0, args.force) if o is not None else None
+    print(f'물체 {len(objs)}개' + ('' if o is None else f", 가장 가까운 것 중심 ({o['cx']:.0f},{o['cy']:.0f})"))
+    if plan:
+        print(json.dumps(plan, ensure_ascii=False))
+    out = args.out or os.path.join(HERE, 'results', 'auto_plan.jpg')
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    ok, buf = cv2.imencode('.jpg', draw_plan(img, o, plan))
+    buf.tofile(out)
+    print('표시한 사진:', out)
+
+
+def run_calib(args):
+    """납작한 물체를 거리 R(cm)에 두고, 관찰 자세에서 보이는 y를 기준점으로 저장."""
+    robot = Robot()
+    try:
+        base = clamp_base(args.base if args.base is not None else 90)
+        img = robot.look(base, 1500)
+        o = nearest(detect_objects(img))
+        if o is None:
+            raise SystemExit('물체를 찾지 못함. 화면 가운데 아래쪽에 납작한 물체를 두고 다시 실행')
+        y = BOTTOM_PICK_Y if o['touches_bottom'] else o['cy']
+        pts = []
+        if os.path.exists(CALIB_FILE):
+            with open(CALIB_FILE) as f:
+                pts = [tuple(p) for p in json.load(f)]
+        pts = [p for p in pts if abs(p[0] - y) > 8] + [(round(y), args.r)]
+        with open(CALIB_FILE, 'w') as f:
+            json.dump(sorted(pts), f)
+        cv2.imwrite(os.path.join(HERE, 'results', 'calib_last.jpg'), draw_plan(img, o, None))
+        print(f'기준점 저장: 화면 y={y:.0f} → {args.r}cm  (전체 {len(pts)}개: {sorted(pts)})')
+        if len(pts) < 2:
+            print('기준점이 2개 이상이어야 사용됨. 다른 거리(예: 12, 14, 16cm)에서도 실행')
+    finally:
+        robot.close()
+
+
+def main():
+    ap = argparse.ArgumentParser(description='모델 없이 물체 찾아서 잡기')
+    ap.add_argument('cmd', nargs='?', default='grasp', choices=['grasp', 'calib'])
+    ap.add_argument('r', nargs='?', type=float, help='calib: 물체까지 실제 거리 (cm)')
+    ap.add_argument('--base', type=int, help='둘러보지 않고 이 1번 각도만 봄')
+    ap.add_argument('--plan-only', action='store_true', help='찾고 계산만 하고 잡지 않음')
+    ap.add_argument('--place-back', action='store_true', help='잡은 뒤 그 자리에 내려놓기')
+    ap.add_argument('--force', action='store_true', help='그리퍼보다 넓어 보여도 시도')
+    ap.add_argument('--image', help='로봇 없이 이 사진으로 계산만')
+    ap.add_argument('--out', help='--image 결과 사진 경로')
+    args = ap.parse_args()
+    if args.image:
+        run_image(args)
+    elif args.cmd == 'calib':
+        if args.r is None:
+            raise SystemExit('예: python3 auto_grasp.py calib 13.0')
+        run_calib(args)
+    else:
+        run(args)
+
+
+if __name__ == '__main__':
+    main()
