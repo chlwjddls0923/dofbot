@@ -1,8 +1,10 @@
-# train — 물체 3클래스 YOLO 학습 (DGX GB10)
+# train — 물체 3클래스 YOLO 학습 (DGX)
 
 상단 카메라(OV5647, 1280×960)와 손목 카메라(640×480)로 찍은 사진으로
 물체 3개(종이 / 비닐 / 플라스틱)를 찾고 구분하는 YOLO를 학습하고, 파이5용 NCNN으로 변환합니다.
-환경 설정과 변환 방식은 `auto_aim_turret/YOLO`에서 GB10으로 학습했던 방법을 그대로 따랐습니다.
+환경 설정과 변환 방식은 `auto_aim_turret/YOLO`에서 GB10으로 학습했던 방법을 따랐고,
+지금 배정받은 DGX(x86_64, A100 MIG, 드라이버 535 = CUDA 12.2)에서도 돌도록 torch 빌드를 자동으로 고릅니다.
+**공용 서버는 `/data` 아래만 유지**되므로 저장소를 `/data` 아래에 둡니다.
 
 ```
 [파이] 촬영 → raw/scene_XXXX/  ─▶ [DGX] build_dataset → train → eval → export_ncnn ─▶ [파이] NCNN 검출
@@ -10,7 +12,7 @@
 
 | 파일 | 역할 |
 |---|---|
-| `setup_gb10.sh` | venv + torch(cu130) + ultralytics 설치, GPU 확인 |
+| `setup_dgx.sh` | venv + 장비에 맞는 torch(GB10 cu130 / A100 드라이버 535 cu121) + ultralytics 설치, GPU 확인 |
 | `env.sh` | venv 켜기, 캐시를 이 폴더 안에 (공용 계정 보호). 모든 `.sh`가 자동으로 읽음 |
 | `build_dataset.py` | 장면 폴더 → YOLO 데이터셋. **장면 단위**로 train/val/test 나누기 |
 | `train.sh` | 학습 |
@@ -22,7 +24,7 @@
 ```bash
 # dofbot 저장소를 DGX 개인 폴더에 받은 뒤
 cd dofbot/train
-bash setup_gb10.sh
+bash setup_dgx.sh
 ```
 
 ## 2. 데이터 넣기
