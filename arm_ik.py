@@ -88,6 +88,62 @@ def vertical_angle(r, z_top, z_bottom, max_tilt=8):
     return None
 
 
+def finger_dz(a4d, wrist, gap_cm):
+    """그리퍼가 수직(180)에서 기울었을 때 두 손가락 끝의 높이 차 (cm).
+    기울기는 팔이 뻗은 방향(로봇 앞뒤)으로만 생김. 손가락이 닫히는 방향이
+      앞뒤(손목 0 또는 180)면 높이 차 최대 → 한 손가락만 먼저 바닥에 닿음 (11/27 USB 실패 원인)
+      좌우(손목 90, 접선 방향)면 높이 차 0 → 기울어져도 두 손가락이 같이 닿음
+    (손목 90 = 화면 가로 방향으로 잡음. auto_grasp: wrist = 90 + 짧은 변 각도)"""
+    return gap_cm * abs(math.sin(math.radians(a4d - 180))) * abs(math.sin(math.radians(wrist - 90)))
+
+
+def lowest_reach(r, z_from, z_min, step=0.5):
+    """z_from부터 step씩 내려가며 ik가 풀리는 가장 낮은 높이와 그 구간의 최대 기울기(도)."""
+    z, low, tilt = z_from, None, 0
+    while z >= z_min - 1e-9:
+        res = ik(r, z)
+        if res is None:
+            break
+        low, tilt = z, max(tilt, abs(res[1] - 180))
+        z -= step
+    return low, tilt
+
+
+def descent_plan(r, tops, z_min, wrist=90, gap_cm=6.0, max_vertical_tilt=8, max_tilt=45, dz_max=0.6):
+    """거리 r에서 내려가는 방법을 정함 → dict(mode, a4, top, floor, tilt, dz, why).
+      vertical:  그리퍼를 수직(±8도) 한 방향으로 고정 (약 10~16cm)
+      tilt:      수직은 안 되지만 한 방향(최대 45도 기울기)으로 고정 가능 + 손가락이 좌우로 닫혀 높이 차가 작음
+      tilt_var:  한 방향 고정도 안 됨 (약 20cm 이상) → 높이마다 수직에 가장 가까운 각도. 손가락 높이 차가 작을 때만
+      None:      못 잡음 (why에 이유)
+    floor: 내려갈 수 있는 가장 낮은 높이 (tilt_var는 먼 거리에서 책상까지 못 내려갈 수 있음)"""
+    for t in tops:
+        a = vertical_angle(r, t, z_min, max_vertical_tilt)
+        if a is not None:
+            return {'mode': 'vertical', 'a4': a, 'top': t, 'floor': z_min, 'tilt': abs(a - 180), 'dz': 0.0, 'why': ''}
+    why = []
+    for t in tops:
+        a = vertical_angle(r, t, z_min, max_tilt)
+        if a is not None:
+            dz = finger_dz(a, wrist, gap_cm)
+            if dz <= dz_max:
+                return {'mode': 'tilt', 'a4': a, 'top': t, 'floor': z_min, 'tilt': abs(a - 180), 'dz': round(dz, 2),
+                        'why': ''}
+            why.append(f'그리퍼가 {abs(a - 180)}도 기울어 두 손가락 높이 차 {dz:.1f}cm')
+            break
+    else:
+        low, tilt = lowest_reach(r, tops[0], z_min)
+        if low is None:
+            return {'mode': None, 'a4': None, 'top': None, 'floor': None, 'tilt': None, 'dz': None,
+                    'why': f'거리 {r}cm: 팔이 닿지 않음'}
+        dz = finger_dz(180 + tilt, wrist, gap_cm)
+        if dz <= dz_max:
+            return {'mode': 'tilt_var', 'a4': None, 'top': tops[0], 'floor': low, 'tilt': tilt, 'dz': round(dz, 2),
+                    'why': ''}
+        why.append(f'그리퍼가 최대 {tilt}도 기울어 두 손가락 높이 차 {dz:.1f}cm')
+    why.append(f'손목 {wrist}: 손가락이 좌우로 닫히도록(손목 90 근처) 물체가 놓여야 기울여 잡을 수 있음')
+    return {'mode': None, 'a4': None, 'top': None, 'floor': None, 'tilt': None, 'dz': None, 'why': ', '.join(why)}
+
+
 if __name__ == '__main__':
     if sys.argv[1] == 'fk':
         r, z, a4 = fk(*map(float, sys.argv[2:5]))
