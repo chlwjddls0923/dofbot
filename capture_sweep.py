@@ -278,8 +278,12 @@ class Keys:
                 cv2.imshow('dofbot', frame)
             k = cv2.waitKey(1) & 0xFF
             return None if k == 255 else chr(k).lower()
-        if self.fd is not None and select.select([sys.stdin], [], [], 0)[0]:
-            return sys.stdin.read(1).lower()
+        if self.fd is not None and select.select([self.fd], [], [], 0)[0]:
+            data = os.read(self.fd, 256).decode('utf-8', 'ignore')   # 한 번에 들어온 입력을 통째로 읽음
+            if not data or '\x1b' in data:      # EOF, 또는 터미널이 보내는 제어 문자(ESC 시퀀스)는 무시
+                return None
+            keys = [c for c in data if c.isprintable() and not c.isspace()]
+            return keys[0].lower() if len(keys) == 1 else None   # 키 하나만 눌렀을 때만 인정
         return None
 
     def close(self):
@@ -415,6 +419,7 @@ def main():
                 time.sleep(0.01 if gui else 0.05)
                 continue
             if key == 'q':
+                print('q 입력으로 종료')
                 break
             elif key in CLASSES:
                 st['cls'] = CLASSES[key]
@@ -446,7 +451,11 @@ def main():
             elif key == 'p':
                 sweep(arm, cam, keys, rec, st)
     except KeyboardInterrupt:
-        pass
+        print('Ctrl+C로 종료')
+    except Exception:
+        import traceback
+        traceback.print_exc()
+        print('오류로 종료 (위 내용을 확인)')
     finally:
         keys.close()
         cam.release()
