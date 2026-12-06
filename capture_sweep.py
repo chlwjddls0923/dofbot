@@ -15,6 +15,12 @@ DofBot 자동 촬영 스크립트
   python3 capture_sweep.py            # 실제 로봇
   python3 capture_sweep.py --nogui    # 화면 없이 터미널 키 입력만 (SSH, Jupyter 터미널)
   python3 capture_sweep.py --dry      # 로봇·카메라 없이 동작 시험
+
+미리보기 화면:
+  모니터가 없으면(VSCode·SSH) 웹 미리보기가 자동으로 켜짐 → 브라우저에서 http://<파이 IP>:8080
+  (VSCode 원격이면 '포트' 탭에서 8080 전달 후 http://localhost:8080)
+  웹 화면의 버튼으로도 키를 누를 수 있음.  --port 로 번호 변경, --noweb 로 끄기
+  파이에 모니터가 연결돼 있으면: DISPLAY=:0 python3 capture_sweep.py  (OpenCV 창)
 """
 import argparse
 import csv
@@ -25,6 +31,9 @@ import sys
 import threading
 import time
 from datetime import datetime
+
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import queue
 
 import cv2
 import numpy as np
@@ -156,11 +165,94 @@ class Camera:
             self.cap.release()
 
 
+class WebView:
+    """브라우저 미리보기 (MJPEG). 화면이 없는 터미널에서도 수집 중 화면을 볼 수 있게 함."""
+
+    PAGE = """<!doctype html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>DofBot 수집</title>
+<style>body{margin:0;background:#111;color:#eee;font-family:sans-serif;text-align:center}
+img{max-width:100%;height:auto;margin-top:8px}button{font-size:16px;margin:4px;padding:8px 12px}</style></head>
+<body><img src="/stream"><div>
+<button onclick="k('1')">1 종이</button><button onclick="k('2')">2 비닐</button>
+<button onclick="k('3')">3 플라스틱</button><button onclick="k('4')">4 mixed</button>
+<button onclick="k('0')">0 빈 책상</button><br>
+<button onclick="k('p')">p 촬영 시작</button><button onclick="k('s')">s 중지</button>
+<button onclick="k('n')">n 다음 장면</button><button onclick="k('t')">t 자세 저장</button>
+<button onclick="k('x')">x 자세 삭제</button><button onclick="k('f')">f 토크</button>
+<button onclick="k('h')">h 홈</button><button onclick="if(confirm('종료할까요?'))k('q')">q 종료</button>
+</div><script>function k(c){fetch('/key/'+c,{method:'POST'})}</script></body></html>"""
+
+    def __init__(self, port):
+        self.jpg = None
+        self.cond = threading.Condition()
+        self.keys = queue.Queue()
+        view = self
+
+        class H(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):
+                if self.path == '/stream':
+                    self.send_response(200)
+                    self.send_header('Content-Type', 'multipart/x-mixed-replace; boundary=f')
+                    self.end_headers()
+                    try:
+                        while True:
+                            with view.cond:
+                                view.cond.wait(timeout=1.0)
+                                jpg = view.jpg
+                            if jpg is None:
+                                continue
+                            self.wfile.write(b'--f\r\nContent-Type: image/jpeg\r\nContent-Length: '
+                                             + str(len(jpg)).encode() + b'\r\n\r\n' + jpg + b'\r\n')
+                    except (BrokenPipeError, ConnectionResetError):
+                        return
+                else:
+                    body = view.PAGE.encode()
+                    self.send_response(200)
+                    self.send_header('Content-Type', 'text/html; charset=utf-8')
+                    self.send_header('Content-Length', str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+
+            def do_POST(self):
+                if self.path.startswith('/key/') and len(self.path) == 6:
+                    view.keys.put(self.path[5].lower())
+                self.send_response(204)
+                self.end_headers()
+
+        self.srv = ThreadingHTTPServer(('0.0.0.0', port), H)
+        self.srv.daemon_threads = True
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        self.last = 0.0
+
+    def push(self, frame):
+        if frame is None or time.time() - self.last < 0.08:     # 약 12fps로 제한 (파이 부담 줄임)
+            return
+        self.last = time.time()
+        ok, buf = cv2.imencode('.jpg', frame, [cv2.IMWRITE_JPEG_QUALITY, 70])
+        if ok:
+            with self.cond:
+                self.jpg = buf.tobytes()
+                self.cond.notify_all()
+
+    def key(self):
+        try:
+            return self.keys.get_nowait()
+        except queue.Empty:
+            return None
+
+    def close(self):
+        self.srv.shutdown()
+
+
 class Keys:
     """화면이 있으면 OpenCV 창으로, 없으면 터미널에서 키를 읽음."""
 
-    def __init__(self, gui):
+    def __init__(self, gui, web=None):
         self.gui = gui
+        self.web = web
         self.fd = None
         if gui:
             try:
@@ -176,6 +268,11 @@ class Keys:
             tty.setcbreak(self.fd)
 
     def get(self, frame=None):
+        if self.web is not None:
+            self.web.push(frame)
+            k = self.web.key()
+            if k is not None:
+                return k
         if self.gui:
             if frame is not None:
                 cv2.imshow('dofbot', frame)
@@ -191,6 +288,8 @@ class Keys:
             termios.tcsetattr(self.fd, termios.TCSADRAIN, self.old)
         if self.gui:
             cv2.destroyAllWindows()
+        if self.web is not None:
+            self.web.close()
 
 
 class Recorder:
@@ -287,11 +386,23 @@ def main():
     ap.add_argument('--dry', action='store_true', help='로봇·카메라 없이 시험')
     ap.add_argument('--nogui', action='store_true', help='화면 없이 터미널 키 입력')
     ap.add_argument('--out', default='dataset')
+    ap.add_argument('--port', type=int, default=8080, help='웹 미리보기 포트')
+    ap.add_argument('--web', action='store_true', help='OpenCV 창이 있어도 웹 미리보기도 켜기')
+    ap.add_argument('--noweb', action='store_true', help='웹 미리보기 끄기')
     args = ap.parse_args()
 
     gui = (not args.nogui) and bool(os.environ.get('DISPLAY'))
     arm, cam = Arm(args.dry), Camera(args.dry)
-    keys = Keys(gui)
+    web = None
+    if not args.noweb and (args.web or not gui):
+        try:
+            web = WebView(args.port)
+            ips = os.popen('hostname -I').read().split()
+            print(f'웹 미리보기: http://{ips[0] if ips else "<파이 IP>"}:{args.port}  '
+                  f'(VSCode 원격이면 포트 {args.port} 전달 후 http://localhost:{args.port})')
+        except OSError as e:
+            print(f'웹 미리보기를 켤 수 없음 (포트 {args.port}): {e}')
+    keys = Keys(gui, web)
     rec = Recorder(args.out)
     st = {'cls': 'background', 'scene': 1, 'poses': load_poses(), 'torque': True}
     print(__doc__)
