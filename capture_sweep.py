@@ -11,16 +11,15 @@ DofBot 자동 촬영 스크립트
   h : 홈 자세(전부 90도)로 이동
   q : 종료
 
-실행:
-  python3 capture_sweep.py            # 실제 로봇
-  python3 capture_sweep.py --nogui    # 화면 없이 터미널 키 입력만 (SSH, Jupyter 터미널)
+실행 (어디서든 같은 명령):
+  python3 capture_sweep.py            # 화면(VNC·모니터)이 있으면 창, 없으면(VSCode·SSH) 웹 미리보기
   python3 capture_sweep.py --dry      # 로봇·카메라 없이 동작 시험
+  키는 창, 터미널, 웹 버튼 어디서 눌러도 됨
 
 미리보기 화면:
-  모니터가 없으면(VSCode·SSH) 웹 미리보기가 자동으로 켜짐 → 브라우저에서 http://<파이 IP>:8080
-  (VSCode 원격이면 '포트' 탭에서 8080 전달 후 http://localhost:8080)
-  웹 화면의 버튼으로도 키를 누를 수 있음.  --port 로 번호 변경, --noweb 로 끄기
-  파이에 모니터가 연결돼 있으면: DISPLAY=:0 python3 capture_sweep.py  (OpenCV 창)
+  VNC·모니터: 'dofbot' 창이 뜸 (창을 클릭한 뒤 키 입력)
+  VSCode·SSH: 브라우저에서 http://<파이 IP>:8080  (VSCode 원격이면 '포트' 탭에서 8080 전달 후 http://localhost:8080)
+  --nogui 창 끄기, --noweb 웹 끄기, --port 웹 포트 변경
 """
 import argparse
 import csv
@@ -61,16 +60,17 @@ LIMITS = {
     6: (10, 170),   # 그리퍼 (작을수록 벌어짐, 클수록 닫힘)
 }
 
-# 저장한 자세 하나마다 덧붙이는 변화 → 자세 1개당 5 x 3 = 15장
-YAW_OFFSETS = [-20, -10, 0, 10, 20]   # 1번에 더함
-WRIST_ANGLES = [90, 45, 135]          # 5번 값 (카메라가 돌아간 사진)
+# 테스트장: 로봇을 중심으로 한 반지름 23cm 반원 (1번 90 = 반원 정중앙, 30/150 = 양쪽 모서리 근처)
+# 저장한 자세 하나마다 1번(바닥)을 이만큼 더해 7곳에서 찍음 → 기본 자세 2개 x 7 = 14장
+#   한 장이 바닥 각도로 약 ±20도를 덮어서 20도 간격이면 이웃 사진끼리 조금 겹침
+YAW_OFFSETS = [-60, -40, -20, 0, 20, 40, 60]   # 1번에 더함 (90 기준 30~150, 범위 밖은 잘림)
+WRIST_ANGLES = [90]                             # 5번. 손목을 돌려도 카메라는 안 돌아서 한 가지만
 
-# poses.json이 비어 있을 때 p로 바로 돌 기본 자세 (1~4번 관절만 의미 있음)
-# 지금 쉬는 자세 [90,150,0,0] 근처에서 팔을 뒤로 젖힌 상태로만 움직여 책상에 닿지 않게 함
+# poses.json이 비어 있을 때 p로 바로 돌 기본 자세 (12/6 테스트장에서 맞춤)
+#   카메라 모델(반원 경계 23cm 선, USB 12.5cm 기록으로 맞춤, 오차 약 ±1cm)로 계산한 화면 세로 범위
 DEFAULT_POSES = [
-    [90, 150, 0, 0, 90, GRIP_OPEN],
-    [90, 135, 20, 25, 90, GRIP_OPEN],
-    [90, 120, 35, 35, 90, GRIP_OPEN],
+    [90, 125, 0, 1, 90, GRIP_OPEN],   # 바깥쪽: 약 13~25cm (반원 경계 23cm까지)
+    [90, 105, 0, 1, 90, GRIP_OPEN],   # 안쪽:   약 9~16cm (로봇 가까이)
 ]
 
 CLASSES = {'0': 'background', '1': 'paper', '2': 'vinyl', '3': 'plastic', '4': 'mixed'}
@@ -257,10 +257,11 @@ class Keys:
         if gui:
             try:
                 cv2.namedWindow('dofbot', cv2.WINDOW_NORMAL)
+                cv2.resizeWindow('dofbot', FRAME_W, FRAME_H)
             except cv2.error:
                 print('화면을 열 수 없어 터미널 입력으로 바꿈')
                 self.gui = False
-        if not self.gui and sys.stdin.isatty():
+        if sys.stdin.isatty():                       # 창이 있어도 터미널 키를 함께 받음
             import termios
             import tty
             self.fd = sys.stdin.fileno()
@@ -277,7 +278,8 @@ class Keys:
             if frame is not None:
                 cv2.imshow('dofbot', frame)
             k = cv2.waitKey(1) & 0xFF
-            return None if k == 255 else chr(k).lower()
+            if k != 255:
+                return chr(k).lower()
         if self.fd is not None and select.select([self.fd], [], [], 0)[0]:
             data = os.read(self.fd, 256).decode('utf-8', 'ignore')   # 한 번에 들어온 입력을 통째로 읽음
             if not data or '\x1b' in data:      # EOF, 또는 터미널이 보내는 제어 문자(ESC 시퀀스)는 무시
@@ -336,7 +338,8 @@ def build_plan(poses):
     """자세 목록 → 실제로 찍을 각도 목록. 순서가 매번 같아서 배경 사진과 짝을 맞출 수 있음."""
     plan = []
     for pi, p in enumerate(poses):
-        for dy in YAW_OFFSETS:
+        # 자세가 바뀔 때 바닥이 끝에서 끝(120도)으로 빠르게 도는 일이 없게 지그재그 순서
+        for dy in (YAW_OFFSETS if pi % 2 == 0 else YAW_OFFSETS[::-1]):
             for w in WRIST_ANGLES:
                 q = list(p[:6])
                 q[0] += dy
@@ -388,17 +391,21 @@ def sweep(arm, cam, keys, rec, st):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--dry', action='store_true', help='로봇·카메라 없이 시험')
-    ap.add_argument('--nogui', action='store_true', help='화면 없이 터미널 키 입력')
+    ap.add_argument('--nogui', action='store_true', help='화면이 있어도 OpenCV 창을 띄우지 않음')
     ap.add_argument('--out', default='dataset')
     ap.add_argument('--port', type=int, default=8080, help='웹 미리보기 포트')
-    ap.add_argument('--web', action='store_true', help='OpenCV 창이 있어도 웹 미리보기도 켜기')
     ap.add_argument('--noweb', action='store_true', help='웹 미리보기 끄기')
     args = ap.parse_args()
 
-    gui = (not args.nogui) and bool(os.environ.get('DISPLAY'))
+    has_display = bool(os.environ.get('DISPLAY') or os.environ.get('WAYLAND_DISPLAY'))
+    gui = (not args.nogui) and has_display
+    if args.nogui and has_display:
+        print('화면(VNC·모니터)이 있는데 --nogui 라서 창을 띄우지 않음. 창을 보려면 --nogui 없이 실행')
+    if has_display and not os.environ.get('DISPLAY'):
+        os.environ['DISPLAY'] = ':0'                 # OpenCV(Qt)는 X 화면으로 띄움 (Wayland는 Xwayland 경유)
     arm, cam = Arm(args.dry), Camera(args.dry)
     web = None
-    if not args.noweb and (args.web or not gui):
+    if not args.noweb:
         try:
             web = WebView(args.port)
             ips = os.popen('hostname -I').read().split()
