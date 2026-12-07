@@ -511,13 +511,16 @@ def clamp_base(b):
     return int(max(BASE_RANGE[0], min(BASE_RANGE[1], round(b))))
 
 
-def find_and_center(robot, ep, bases, try_no):
-    """둘러보며 가장 가까운 물체를 찾고 화면 가운데로 맞춤 → (base, 물체, 사진)."""
+def find_and_center(robot, ep, bases, try_no, keep=None):
+    """둘러보며 가장 가까운 물체를 찾고 화면 가운데로 맞춤 → (base, 물체, 사진).
+    keep(물체, 1번 각도) → False면 그 물체는 무시 (run_wrist_task: 이미 수거 위치에 놓은 물체)."""
+    def objects_at(img, b):
+        return [o for o in find_objects(img) if keep is None or keep(o, b)]
     best = None
     for i, b in enumerate(bases):
         img = robot.look(b, 1500 if i == 0 else None)
         ep.save(f'try{try_no}_scan_b{b:03d}.jpg', img)
-        o = nearest(find_objects(img))
+        o = nearest(objects_at(img, b))
         print(f'  1번 {b:3d}: ' + ('물체 없음' if o is None else describe(o)))
         if o is not None and (best is None or o['bottom'] > best[1]['bottom']):
             best = (b, o, img)
@@ -533,7 +536,7 @@ def find_and_center(robot, ep, bases, try_no):
             break
         expect = o['cx'] + (nb - b) * PX_PER_DEG
         img = robot.look(nb)
-        objs = find_objects(img)
+        objs = objects_at(img, nb)
         if not objs:
             print('  가운데로 맞추다가 물체를 놓침')
             return None
