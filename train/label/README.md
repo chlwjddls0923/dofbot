@@ -64,4 +64,4 @@ python apply.py --raw raw_v1b --out raw_v2 --cands mine_v1/cands.json --accept <
 | `split_v1.json` | 고정 split. **test 7장면은 학습·검수 판단에 쓰지 않음** (마지막 평가에 한 번만) |
 | `fix_s1206.json`, `fix_s1207.json` | 1차 사람 수정 (클래스 바꾸기·박스 지우기) |
 | `review.md` | 교차 모델 후보 검수에서 받아들인 번호 |
-| `tags_v3.json` | val/test 박스의 물건 이름 (물건별 검증용) |
+| `tags_v4.json` | val/test 박스의 물건 이름 (물건별 검증용) |
