@@ -9,6 +9,8 @@ raw_vN ─▶ folds ─▶ 교차 학습 2개 ─▶ mine (후보) ─▶ 사람
 raw_vN ─▶ tag (val/test 물건 이름) ─▶ obj_eval (물건별 점수)
 ```
 
+**결과:** yolo11n, test 에서 잘 보이는 물체 97.3%, 종류 틀림 0 → [`records/results_v4.md`](records/results_v4.md)
+
 | 파일 | 역할 | venv |
 |---|---|---|
 | `detect.py` | 글자 프롬프트로 박스 찾기. 클래스는 csv 값을 그대로 씀 (한 세션 안 물체는 같은 종류) | labeling |
@@ -65,3 +67,4 @@ python apply.py --raw raw_v1b --out raw_v2 --cands mine_v1/cands.json --accept <
 | `fix_s1206.json`, `fix_s1207.json` | 1차 사람 수정 (클래스 바꾸기·박스 지우기) |
 | `review.md` | 교차 모델 후보 검수에서 받아들인 번호 |
 | `tags_v4.json` | val/test 박스의 물건 이름 (물건별 검증용) |
+| `results_v4.md` | 학습 설정 비교와 최종 test 점수, 모델 위치 |
