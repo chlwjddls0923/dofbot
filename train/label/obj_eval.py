@@ -33,7 +33,14 @@ def iou(p, q):
 
 
 res = defaultdict(lambda: [0, 0, 0])      # obj → [맞음, 종류틀림, 못찾음]
+big = defaultdict(lambda: [0, 0, 0])      # 잘 보이는 물체만 (박스가 화면의 BIG 이상)
+BIG = 0.03
 fp, nimg, bad = 0, 0, []
+
+
+def is_big(t):
+    x1, y1, x2, y2 = t['box']
+    return (x2 - x1) * (y2 - y1) >= BIG * 640 * 480
 for s in sp_scenes:
     sd = os.path.join(a.raw, s)
     for f in sorted(x for x in os.listdir(sd) if x.endswith('.jpg')):
@@ -47,9 +54,11 @@ for s in sp_scenes:
                 used.add(best[1])
                 ok = preds[best[1]][0] == t['cls']
                 res[t['obj']][0 if ok else 1] += 1
+                if is_big(t): big[t['obj']][0 if ok else 1] += 1
                 if not ok: bad.append((s, f, t, 'wrongcls:' + NAMES[preds[best[1]][0]]))
             else:
                 res[t['obj']][2] += 1; bad.append((s, f, t, 'missed'))
+                if is_big(t): big[t['obj']][2] += 1
         # 헛검출: 어떤 라벨과도 IoU<0.3
         for i, (c, p, b) in enumerate(preds):
             if i in used: continue
@@ -66,6 +75,14 @@ for o in ['ball', 'carton', 'chocopie', 'snack', 'bag', 'bottle']:
     print('%-9s %5d %8d %6d %6.1f%%' % (o, v[0], v[1], v[2], 100 * v[0] / n))
 print('%-9s %5d %8d %6d %6.1f%%' % ('전체', tot[0], tot[1], tot[2], 100 * tot[0] / max(1, sum(tot))))
 print('헛검출', fp)
+print('-- 잘 보이는 물체만 (박스 면적이 화면의 %d%% 이상) --' % (BIG * 100))
+tb = [0, 0, 0]
+for o in ['ball', 'carton', 'chocopie', 'snack', 'bag', 'bottle']:
+    v = big[o]; n = sum(v)
+    if not n: continue
+    tb = [x + y for x, y in zip(tb, v)]
+    print('%-9s %5d %8d %6d %6.1f%%' % (o, v[0], v[1], v[2], 100 * v[0] / n))
+print('%-9s %5d %8d %6d %6.1f%%' % ('전체', tb[0], tb[1], tb[2], 100 * tb[0] / max(1, sum(tb))))
 if a.show:
     os.makedirs(a.show, exist_ok=True)
     json.dump([{'scene': s, 'file': f, 'what': w, 'tag': t} for s, f, t, w in bad], open(os.path.join(a.show, 'bad.json'), 'w'), indent=1)
