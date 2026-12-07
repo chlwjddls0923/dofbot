@@ -1,0 +1,67 @@
+# label — 손목 카메라 사진 자동 라벨 + 검수 (DGX)
+
+`capture_sweep.py`로 찍은 사진에는 사진마다 종류(class)만 적혀 있고 박스가 없습니다.
+이 폴더의 스크립트로 박스를 만들고, 교차 모델로 틀린 라벨을 찾아 고친 뒤 `train/raw/` 형식(`scene_*/wrist_*.jpg + .txt + scene.json`)으로 내보냅니다.
+
+```
+labels.csv + 사진 ─▶ detect (Grounding DINO) ─▶ merge ─▶ filter ─▶ export ─▶ raw_v1
+raw_vN ─▶ folds ─▶ 교차 학습 2개 ─▶ mine (후보) ─▶ 사람 검수 ─▶ apply ─▶ raw_vN+1   (반복)
+raw_vN ─▶ tag (val/test 물건 이름) ─▶ obj_eval (물건별 점수)
+```
+
+| 파일 | 역할 | venv |
+|---|---|---|
+| `detect.py` | 글자 프롬프트로 박스 찾기. 클래스는 csv 값을 그대로 씀 (한 세션 안 물체는 같은 종류) | labeling |
+| `merge.py` | 프롬프트를 바꿔 다시 돌린 결과 합치기 | labeling |
+| `filter.py` | 색종이·화면 전체·겹친·아주 작은 박스 제거 | labeling |
+| `export.py` | 장면 나누기(14자세 1묶음, 물체를 안 옮긴 묶음은 합침) + raw 형식 쓰기. `--fix` 로 사람 수정 반영 | labeling |
+| `viz.py` | 확인용 묶음 그림 | labeling |
+| `folds.py` | train+val 장면을 반으로 나눈 2-fold (test 장면은 절대 안 넣음) | 아무거나 |
+| `mine.py` | 교차 모델 예측 vs 라벨 → 후보(miss / doubt / cls) + 그림 | train |
+| `apply.py` | 검수에서 고른 후보만 새 raw 폴더에 반영 | labeling |
+| `tag.py` | val/test 박스에 물건 이름(ball, carton, chocopie, snack, bag, bottle) | labeling |
+| `obj_eval.py` | 물건별 찾음·종류 틀림·못 찾음, 헛검출 | train |
+
+## 환경
+
+```bash
+# labeling venv: torch 2.5.1(cu121, 드라이버 535) + transformers 4.49 (5.x 는 torch 2.5 에서 안 됨)
+uv venv --python 3.11 venv
+uv pip install --python venv/bin/python "torch==2.5.1" "torchvision==0.20.1" "transformers==4.49.0" "accelerate<1.5" \
+   opencv-python-headless pillow --extra-index-url https://download.pytorch.org/whl/cu121 --index-strategy unsafe-best-match
+export HF_HOME=/data/cache/hf
+```
+`mine.py`, `obj_eval.py` 는 ultralytics 가 있는 `train/venv` 에서 (`source ../env.sh`).
+
+## 실행 예 (2026-12-07 데이터)
+
+```bash
+python detect.py --csv src/session_20261207_152839/labels_clean.csv --out det/s1207.json --box-th 0.2
+python detect.py ... --cls vinyl   --out det/s1207_vinyl2.json    # 프롬프트를 바꾼 뒤 클래스별로 다시
+python detect.py ... --cls plastic --out det/s1207_plastic2.json
+python merge.py det/s1207_m.json det/s1207.json det/s1207_vinyl2.json det/s1207_plastic2.json
+python filter.py det/s1207_m.json src/session_20261207_152839 det/s1207_mf.json
+python export.py det/s1207_mf.json src/session_20261207_152839 raw_v1b --tag d1207 --fix records/fix_s1207.json
+
+python folds.py --raw raw_v1b --split records/split_v1.json --out folds_v1
+# fold0/fold1 학습 (yolo11n, imgsz 640) 후
+python mine.py --raw raw_v1b --folds folds_v1 --models fold0.pt fold1.pt --out mine_v1
+python apply.py --raw raw_v1b --out raw_v2 --cands mine_v1/cands.json --accept <records/review.md 의 번호>
+```
+
+## 알게 된 것
+
+- Grounding DINO 는 **문구가 하나면 한 물체만** 잡는 경향이 있음: `plastic bottle.` → `plastic bottle. plastic cup.` 으로 바꾸니 여러 병을 다 잡음
+- vinyl 에는 과자 봉지와 **투명 비닐봉지**가 섞여 있음 → `transparent plastic bag.` 추가
+- 빨강/초록/파랑 색종이(놓는 위치)를 `juice carton` 으로 잡음 → `filter.py` 색종이 규칙
+- 빨간 우유팩처럼 보이는 것은 **주스팩 윗면** (유통기한 2027.06 인쇄)
+- 교차 모델 후보는 대부분 화면 가장자리에 걸친 물체와, DINO 가 빈 바닥에 낸 화면 전체 박스였음
+
+## 기록 (`records/`)
+
+| 파일 | 내용 |
+|---|---|
+| `split_v1.json` | 고정 split. **test 7장면은 학습·검수 판단에 쓰지 않음** (마지막 평가에 한 번만) |
+| `fix_s1206.json`, `fix_s1207.json` | 1차 사람 수정 (클래스 바꾸기·박스 지우기) |
+| `review.md` | 교차 모델 후보 검수에서 받아들인 번호 |
+| `tags_v3.json` | val/test 박스의 물건 이름 (물건별 검증용) |

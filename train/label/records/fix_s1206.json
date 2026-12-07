@@ -1,0 +1,5 @@
+{"15": {"drop": [0]},
+ "18": {"relabel": {"1": "plastic"}},
+ "19": {"relabel": {"0": "vinyl"}},
+ "23": {"relabel": {"0": "paper"}},
+ "26": {"relabel": {"0": "vinyl"}}}

@@ -1,0 +1,4622 @@
+[
+ {
+  "id": 0,
+  "split": "val",
+  "scene": "scene_d1207_002",
+  "file": "wrist_f0015_p0_b030.jpg",
+  "j": 0,
+  "cls": 0,
+  "box": [
+   1,
+   427,
+   96,
+   478
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 1,
+  "split": "val",
+  "scene": "scene_d1207_002",
+  "file": "wrist_f0016_p0_b050.jpg",
+  "j": 0,
+  "cls": 0,
+  "box": [
+   35,
+   270,
+   400,
+   477
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 2,
+  "split": "val",
+  "scene": "scene_d1207_002",
+  "file": "wrist_f0017_p0_b070.jpg",
+  "j": 0,
+  "cls": 0,
+  "box": [
+   14,
+   107,
+   304,
+   394
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 3,
+  "split": "val",
+  "scene": "scene_d1207_002",
+  "file": "wrist_f0017_p0_b070.jpg",
+  "j": 1,
+  "cls": 0,
+  "box": [
+   307,
+   241,
+   638,
+   477
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 4,
+  "split": "val",
+  "scene": "scene_d1207_002",
+  "file": "wrist_f0017_p0_b070.jpg",
+  "j": 2,
+  "cls": 0,
+  "box": [
+   0,
+   352,
+   71,
+   478
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 5,
+  "split": "val",
+  "scene": "scene_d1207_002",
+  "file": "wrist_f0018_p0_b090.jpg",
+  "j": 0,
+  "cls": 0,
+  "box": [
+   324,
+   83,
+   627,
+   367
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 6,
+  "split": "val",
+  "scene": "scene_d1207_002",
+  "file": "wrist_f0018_p0_b090.jpg",
+  "j": 1,
+  "cls": 0,
+  "box": [
+   10,
+   245,
+   349,
+   477
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 7,
+  "split": "val",
+  "scene": "scene_d1207_002",
+  "file": "wrist_f0018_p0_b090.jpg",
+  "j": 2,
+  "cls": 0,
+  "box": [
+   554,
+   361,
+   639,
+   480
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 8,
+  "split": "val",
+  "scene": "scene_d1207_002",
+  "file": "wrist_f0019_p0_b110.jpg",
+  "j": 0,
+  "cls": 0,
+  "box": [
+   278,
+   215,
+   638,
+   477
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 9,
+  "split": "val",
+  "scene": "scene_d1207_002",
+  "file": "wrist_f0020_p0_b130.jpg",
+  "j": 0,
+  "cls": 0,
+  "box": [
+   571,
+   355,
+   638,
+   478
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 10,
+  "split": "val",
+  "scene": "scene_d1207_002",
+  "file": "wrist_f0023_p1_b130.jpg",
+  "j": 0,
+  "cls": 0,
+  "box": [
+   593,
+   251,
+   639,
+   343
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 11,
+  "split": "val",
+  "scene": "scene_d1207_002",
+  "file": "wrist_f0024_p1_b110.jpg",
+  "j": 0,
+  "cls": 0,
+  "box": [
+   248,
+   0,
+   638,
+   443
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 12,
+  "split": "val",
+  "scene": "scene_d1207_002",
+  "file": "wrist_f0025_p1_b090.jpg",
+  "j": 0,
+  "cls": 0,
+  "box": [
+   1,
+   1,
+   401,
+   457
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 13,
+  "split": "val",
+  "scene": "scene_d1207_002",
+  "file": "wrist_f0025_p1_b090.jpg",
+  "j": 1,
+  "cls": 0,
+  "box": [
+   594,
+   159,
+   640,
+   409
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 14,
+  "split": "val",
+  "scene": "scene_d1207_002",
+  "file": "wrist_f0026_p1_b070.jpg",
+  "j": 0,
+  "cls": 0,
+  "box": [
+   287,
+   1,
+   638,
+   426
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 15,
+  "split": "val",
+  "scene": "scene_d1207_002",
+  "file": "wrist_f0026_p1_b070.jpg",
+  "j": 1,
+  "cls": 0,
+  "box": [
+   0,
+   334,
+   62,
+   476
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 16,
+  "split": "val",
+  "scene": "scene_d1207_002",
+  "file": "wrist_f0026_p1_b070.jpg",
+  "j": 2,
+  "cls": 0,
+  "box": [
+   1,
+   0,
+   267,
+   160
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 17,
+  "split": "val",
+  "scene": "scene_d1207_002",
+  "file": "wrist_f0027_p1_b050.jpg",
+  "j": 0,
+  "cls": 0,
+  "box": [
+   1,
+   6,
+   409,
+   429
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 18,
+  "split": "val",
+  "scene": "scene_d1207_002",
+  "file": "wrist_f0028_p1_b030.jpg",
+  "j": 0,
+  "cls": 0,
+  "box": [
+   0,
+   259,
+   60,
+   404
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 19,
+  "split": "val",
+  "scene": "scene_d1207_008",
+  "file": "wrist_f0099_p0_b030.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   19,
+   201,
+   214,
+   477
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 20,
+  "split": "val",
+  "scene": "scene_d1207_008",
+  "file": "wrist_f0100_p0_b050.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   312,
+   159,
+   505,
+   477
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 21,
+  "split": "val",
+  "scene": "scene_d1207_008",
+  "file": "wrist_f0100_p0_b050.jpg",
+  "j": 1,
+  "cls": 2,
+  "box": [
+   0,
+   37,
+   185,
+   351
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 22,
+  "split": "val",
+  "scene": "scene_d1207_008",
+  "file": "wrist_f0101_p0_b070.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   304,
+   0,
+   508,
+   306
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 23,
+  "split": "val",
+  "scene": "scene_d1207_008",
+  "file": "wrist_f0101_p0_b070.jpg",
+  "j": 1,
+  "cls": 2,
+  "box": [
+   550,
+   386,
+   639,
+   480
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 24,
+  "split": "val",
+  "scene": "scene_d1207_008",
+  "file": "wrist_f0102_p0_b090.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   615,
+   210,
+   639,
+   319
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 25,
+  "split": "val",
+  "scene": "scene_d1207_008",
+  "file": "wrist_f0103_p0_b110.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   0,
+   76,
+   202,
+   393
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 26,
+  "split": "val",
+  "scene": "scene_d1207_008",
+  "file": "wrist_f0104_p0_b130.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   202,
+   49,
+   550,
+   318
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 27,
+  "split": "val",
+  "scene": "scene_d1207_008",
+  "file": "wrist_f0105_p0_b150.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   549,
+   141,
+   639,
+   332
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 28,
+  "split": "val",
+  "scene": "scene_d1207_008",
+  "file": "wrist_f0106_p1_b150.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   593,
+   0,
+   639,
+   73
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 29,
+  "split": "val",
+  "scene": "scene_d1207_008",
+  "file": "wrist_f0107_p1_b130.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   226,
+   0,
+   355,
+   48
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 30,
+  "split": "val",
+  "scene": "scene_d1207_008",
+  "file": "wrist_f0108_p1_b110.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   0,
+   0,
+   42,
+   73
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 31,
+  "split": "val",
+  "scene": "scene_d1207_008",
+  "file": "wrist_f0110_p1_b070.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   329,
+   0,
+   469,
+   36
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 32,
+  "split": "val",
+  "scene": "scene_d1207_008",
+  "file": "wrist_f0111_p1_b050.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   295,
+   0,
+   533,
+   349
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 33,
+  "split": "val",
+  "scene": "scene_d1207_008",
+  "file": "wrist_f0111_p1_b050.jpg",
+  "j": 1,
+  "cls": 2,
+  "box": [
+   0,
+   0,
+   141,
+   100
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 34,
+  "split": "val",
+  "scene": "scene_d1207_008",
+  "file": "wrist_f0112_p1_b030.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   0,
+   0,
+   167,
+   405
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 35,
+  "split": "val",
+  "scene": "scene_d1207_008",
+  "file": "wrist_f0113_p0_b030.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   0,
+   115,
+   191,
+   429
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 36,
+  "split": "val",
+  "scene": "scene_d1207_008",
+  "file": "wrist_f0114_p0_b050.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   298,
+   52,
+   510,
+   384
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 37,
+  "split": "val",
+  "scene": "scene_d1207_008",
+  "file": "wrist_f0115_p0_b070.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   592,
+   229,
+   639,
+   413
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 38,
+  "split": "val",
+  "scene": "scene_d1207_008",
+  "file": "wrist_f0116_p0_b090.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   0,
+   77,
+   200,
+   313
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 39,
+  "split": "val",
+  "scene": "scene_d1207_008",
+  "file": "wrist_f0117_p0_b110.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   173,
+   47,
+   523,
+   240
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 40,
+  "split": "val",
+  "scene": "scene_d1207_008",
+  "file": "wrist_f0118_p0_b130.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   518,
+   87,
+   638,
+   260
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 41,
+  "split": "val",
+  "scene": "scene_d1207_008",
+  "file": "wrist_f0121_p1_b130.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   458,
+   273,
+   639,
+   477
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 42,
+  "split": "val",
+  "scene": "scene_d1207_008",
+  "file": "wrist_f0122_p1_b110.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   155,
+   275,
+   638,
+   477
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 43,
+  "split": "val",
+  "scene": "scene_d1207_008",
+  "file": "wrist_f0123_p1_b090.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   1,
+   363,
+   422,
+   477
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 44,
+  "split": "val",
+  "scene": "scene_d1207_008",
+  "file": "wrist_f0124_p1_b070.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   0,
+   430,
+   165,
+   478
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 45,
+  "split": "val",
+  "scene": "scene_d1207_008",
+  "file": "wrist_f0125_p1_b050.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   286,
+   0,
+   528,
+   131
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 46,
+  "split": "val",
+  "scene": "scene_d1207_008",
+  "file": "wrist_f0126_p1_b030.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   0,
+   0,
+   138,
+   197
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 47,
+  "split": "val",
+  "scene": "scene_d1207_008",
+  "file": "wrist_f0127_p0_b030.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   0,
+   115,
+   192,
+   429
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 48,
+  "split": "val",
+  "scene": "scene_d1207_008",
+  "file": "wrist_f0128_p0_b050.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   301,
+   53,
+   512,
+   384
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 49,
+  "split": "val",
+  "scene": "scene_d1207_008",
+  "file": "wrist_f0129_p0_b070.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   0,
+   80,
+   210,
+   270
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 50,
+  "split": "val",
+  "scene": "scene_d1207_008",
+  "file": "wrist_f0129_p0_b070.jpg",
+  "j": 1,
+  "cls": 2,
+  "box": [
+   592,
+   232,
+   639,
+   410
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 51,
+  "split": "val",
+  "scene": "scene_d1207_008",
+  "file": "wrist_f0130_p0_b090.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   201,
+   27,
+   541,
+   208
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 52,
+  "split": "val",
+  "scene": "scene_d1207_008",
+  "file": "wrist_f0131_p0_b110.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   531,
+   33,
+   638,
+   224
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 53,
+  "split": "val",
+  "scene": "scene_d1207_008",
+  "file": "wrist_f0132_p0_b130.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   106,
+   253,
+   357,
+   477
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 54,
+  "split": "val",
+  "scene": "scene_d1207_008",
+  "file": "wrist_f0133_p0_b150.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   441,
+   245,
+   638,
+   477
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 55,
+  "split": "val",
+  "scene": "scene_d1207_008",
+  "file": "wrist_f0134_p1_b150.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   453,
+   0,
+   638,
+   348
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 56,
+  "split": "val",
+  "scene": "scene_d1207_008",
+  "file": "wrist_f0135_p1_b130.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   3,
+   0,
+   351,
+   336
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 57,
+  "split": "val",
+  "scene": "scene_d1207_008",
+  "file": "wrist_f0136_p1_b110.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   0,
+   237,
+   57,
+   416
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 58,
+  "split": "val",
+  "scene": "scene_d1207_008",
+  "file": "wrist_f0139_p1_b050.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   288,
+   0,
+   528,
+   131
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 59,
+  "split": "val",
+  "scene": "scene_d1207_008",
+  "file": "wrist_f0140_p1_b030.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   0,
+   0,
+   138,
+   198
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 60,
+  "split": "val",
+  "scene": "scene_d1207_011",
+  "file": "wrist_f0169_p0_b030.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   1,
+   156,
+   424,
+   476
+  ],
+  "obj": "chocopie"
+ },
+ {
+  "id": 61,
+  "split": "val",
+  "scene": "scene_d1207_011",
+  "file": "wrist_f0170_p0_b050.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   50,
+   84,
+   636,
+   476
+  ],
+  "obj": "chocopie"
+ },
+ {
+  "id": 62,
+  "split": "val",
+  "scene": "scene_d1207_011",
+  "file": "wrist_f0171_p0_b070.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   355,
+   129,
+   638,
+   476
+  ],
+  "obj": "chocopie"
+ },
+ {
+  "id": 63,
+  "split": "val",
+  "scene": "scene_d1207_011",
+  "file": "wrist_f0171_p0_b070.jpg",
+  "j": 1,
+  "cls": 1,
+  "box": [
+   0,
+   271,
+   236,
+   477
+  ],
+  "obj": "snack"
+ },
+ {
+  "id": 64,
+  "split": "val",
+  "scene": "scene_d1207_011",
+  "file": "wrist_f0172_p0_b090.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   156,
+   208,
+   525,
+   457
+  ],
+  "obj": "snack"
+ },
+ {
+  "id": 65,
+  "split": "val",
+  "scene": "scene_d1207_011",
+  "file": "wrist_f0173_p0_b110.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   447,
+   223,
+   638,
+   464
+  ],
+  "obj": "snack"
+ },
+ {
+  "id": 66,
+  "split": "val",
+  "scene": "scene_d1207_011",
+  "file": "wrist_f0173_p0_b110.jpg",
+  "j": 1,
+  "cls": 1,
+  "box": [
+   1,
+   379,
+   201,
+   477
+  ],
+  "obj": "bag"
+ },
+ {
+  "id": 67,
+  "split": "val",
+  "scene": "scene_d1207_011",
+  "file": "wrist_f0174_p0_b130.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   127,
+   311,
+   504,
+   477
+  ],
+  "obj": "bag"
+ },
+ {
+  "id": 68,
+  "split": "val",
+  "scene": "scene_d1207_011",
+  "file": "wrist_f0175_p0_b150.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   411,
+   326,
+   638,
+   477
+  ],
+  "obj": "bag"
+ },
+ {
+  "id": 69,
+  "split": "val",
+  "scene": "scene_d1207_011",
+  "file": "wrist_f0176_p1_b150.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   414,
+   78,
+   638,
+   475
+  ],
+  "obj": "bag"
+ },
+ {
+  "id": 70,
+  "split": "val",
+  "scene": "scene_d1207_011",
+  "file": "wrist_f0177_p1_b130.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   59,
+   41,
+   631,
+   475
+  ],
+  "obj": "bag"
+ },
+ {
+  "id": 71,
+  "split": "val",
+  "scene": "scene_d1207_011",
+  "file": "wrist_f0178_p1_b110.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   463,
+   1,
+   638,
+   232
+  ],
+  "obj": "snack"
+ },
+ {
+  "id": 72,
+  "split": "val",
+  "scene": "scene_d1207_011",
+  "file": "wrist_f0178_p1_b110.jpg",
+  "j": 1,
+  "cls": 1,
+  "box": [
+   1,
+   160,
+   330,
+   476
+  ],
+  "obj": "bag"
+ },
+ {
+  "id": 73,
+  "split": "val",
+  "scene": "scene_d1207_011",
+  "file": "wrist_f0179_p1_b090.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   97,
+   0,
+   564,
+   225
+  ],
+  "obj": "snack"
+ },
+ {
+  "id": 74,
+  "split": "val",
+  "scene": "scene_d1207_011",
+  "file": "wrist_f0180_p1_b070.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   1,
+   3,
+   201,
+   293
+  ],
+  "obj": "snack"
+ },
+ {
+  "id": 75,
+  "split": "val",
+  "scene": "scene_d1207_011",
+  "file": "wrist_f0180_p1_b070.jpg",
+  "j": 1,
+  "cls": 1,
+  "box": [
+   361,
+   1,
+   638,
+   475
+  ],
+  "obj": "chocopie"
+ },
+ {
+  "id": 76,
+  "split": "val",
+  "scene": "scene_d1207_011",
+  "file": "wrist_f0181_p1_b050.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   2,
+   1,
+   637,
+   475
+  ],
+  "obj": "chocopie"
+ },
+ {
+  "id": 77,
+  "split": "val",
+  "scene": "scene_d1207_011",
+  "file": "wrist_f0182_p1_b030.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   1,
+   1,
+   429,
+   476
+  ],
+  "obj": "chocopie"
+ },
+ {
+  "id": 78,
+  "split": "val",
+  "scene": "scene_d1207_014",
+  "file": "wrist_f0211_p0_b030.jpg",
+  "j": 0,
+  "cls": 0,
+  "box": [
+   1,
+   253,
+   255,
+   477
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 79,
+  "split": "val",
+  "scene": "scene_d1207_014",
+  "file": "wrist_f0212_p0_b050.jpg",
+  "j": 0,
+  "cls": 0,
+  "box": [
+   196,
+   203,
+   576,
+   477
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 80,
+  "split": "val",
+  "scene": "scene_d1207_014",
+  "file": "wrist_f0213_p0_b070.jpg",
+  "j": 0,
+  "cls": 0,
+  "box": [
+   485,
+   238,
+   638,
+   477
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 81,
+  "split": "val",
+  "scene": "scene_d1207_014",
+  "file": "wrist_f0214_p0_b090.jpg",
+  "j": 0,
+  "cls": 0,
+  "box": [
+   42,
+   377,
+   362,
+   478
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 82,
+  "split": "val",
+  "scene": "scene_d1207_014",
+  "file": "wrist_f0215_p0_b110.jpg",
+  "j": 0,
+  "cls": 0,
+  "box": [
+   0,
+   78,
+   246,
+   476
+  ],
+  "obj": "carton"
+ },
+ {
+  "id": 83,
+  "split": "val",
+  "scene": "scene_d1207_014",
+  "file": "wrist_f0215_p0_b110.jpg",
+  "j": 1,
+  "cls": 0,
+  "box": [
+   239,
+   342,
+   636,
+   477
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 84,
+  "split": "val",
+  "scene": "scene_d1207_014",
+  "file": "wrist_f0216_p0_b130.jpg",
+  "j": 0,
+  "cls": 0,
+  "box": [
+   1,
+   35,
+   571,
+   474
+  ],
+  "obj": "carton"
+ },
+ {
+  "id": 85,
+  "split": "val",
+  "scene": "scene_d1207_014",
+  "file": "wrist_f0216_p0_b130.jpg",
+  "j": 1,
+  "cls": 0,
+  "box": [
+   512,
+   415,
+   638,
+   478
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 86,
+  "split": "val",
+  "scene": "scene_d1207_014",
+  "file": "wrist_f0217_p0_b150.jpg",
+  "j": 0,
+  "cls": 0,
+  "box": [
+   302,
+   140,
+   638,
+   436
+  ],
+  "obj": "carton"
+ },
+ {
+  "id": 87,
+  "split": "val",
+  "scene": "scene_d1207_014",
+  "file": "wrist_f0218_p1_b150.jpg",
+  "j": 0,
+  "cls": 0,
+  "box": [
+   277,
+   0,
+   638,
+   198
+  ],
+  "obj": "carton"
+ },
+ {
+  "id": 88,
+  "split": "val",
+  "scene": "scene_d1207_014",
+  "file": "wrist_f0219_p1_b130.jpg",
+  "j": 0,
+  "cls": 0,
+  "box": [
+   1,
+   0,
+   578,
+   276
+  ],
+  "obj": "carton"
+ },
+ {
+  "id": 89,
+  "split": "val",
+  "scene": "scene_d1207_014",
+  "file": "wrist_f0219_p1_b130.jpg",
+  "j": 1,
+  "cls": 0,
+  "box": [
+   537,
+   232,
+   638,
+   477
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 90,
+  "split": "val",
+  "scene": "scene_d1207_014",
+  "file": "wrist_f0220_p1_b110.jpg",
+  "j": 0,
+  "cls": 0,
+  "box": [
+   181,
+   88,
+   637,
+   476
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 91,
+  "split": "val",
+  "scene": "scene_d1207_014",
+  "file": "wrist_f0220_p1_b110.jpg",
+  "j": 1,
+  "cls": 0,
+  "box": [
+   0,
+   0,
+   193,
+   192
+  ],
+  "obj": "carton"
+ },
+ {
+  "id": 92,
+  "split": "val",
+  "scene": "scene_d1207_014",
+  "file": "wrist_f0221_p1_b090.jpg",
+  "j": 0,
+  "cls": 0,
+  "box": [
+   2,
+   132,
+   351,
+   476
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 93,
+  "split": "val",
+  "scene": "scene_d1207_014",
+  "file": "wrist_f0222_p1_b070.jpg",
+  "j": 0,
+  "cls": 0,
+  "box": [
+   516,
+   43,
+   638,
+   232
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 94,
+  "split": "val",
+  "scene": "scene_d1207_014",
+  "file": "wrist_f0223_p1_b050.jpg",
+  "j": 0,
+  "cls": 0,
+  "box": [
+   146,
+   1,
+   632,
+   280
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 95,
+  "split": "val",
+  "scene": "scene_d1207_014",
+  "file": "wrist_f0224_p1_b030.jpg",
+  "j": 0,
+  "cls": 0,
+  "box": [
+   1,
+   1,
+   212,
+   349
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 96,
+  "split": "val",
+  "scene": "scene_d1207_018",
+  "file": "wrist_f0274_p0_b030.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   1,
+   295,
+   208,
+   477
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 97,
+  "split": "val",
+  "scene": "scene_d1207_018",
+  "file": "wrist_f0275_p0_b050.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   95,
+   262,
+   487,
+   464
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 98,
+  "split": "val",
+  "scene": "scene_d1207_018",
+  "file": "wrist_f0276_p0_b070.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   382,
+   273,
+   638,
+   474
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 99,
+  "split": "val",
+  "scene": "scene_d1207_018",
+  "file": "wrist_f0276_p0_b070.jpg",
+  "j": 1,
+  "cls": 2,
+  "box": [
+   0,
+   149,
+   203,
+   373
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 100,
+  "split": "val",
+  "scene": "scene_d1207_018",
+  "file": "wrist_f0277_p0_b090.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   146,
+   119,
+   521,
+   300
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 101,
+  "split": "val",
+  "scene": "scene_d1207_018",
+  "file": "wrist_f0278_p0_b110.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   464,
+   139,
+   639,
+   321
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 102,
+  "split": "val",
+  "scene": "scene_d1207_018",
+  "file": "wrist_f0278_p0_b110.jpg",
+  "j": 1,
+  "cls": 2,
+  "box": [
+   5,
+   0,
+   221,
+   252
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 103,
+  "split": "val",
+  "scene": "scene_d1207_018",
+  "file": "wrist_f0279_p0_b130.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   391,
+   0,
+   566,
+   223
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 104,
+  "split": "val",
+  "scene": "scene_d1207_018",
+  "file": "wrist_f0282_p1_b130.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   452,
+   368,
+   639,
+   478
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 105,
+  "split": "val",
+  "scene": "scene_d1207_018",
+  "file": "wrist_f0283_p1_b110.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   198,
+   340,
+   486,
+   477
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 106,
+  "split": "val",
+  "scene": "scene_d1207_018",
+  "file": "wrist_f0284_p1_b090.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   0,
+   397,
+   211,
+   478
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 107,
+  "split": "val",
+  "scene": "scene_d1207_018",
+  "file": "wrist_f0284_p1_b090.jpg",
+  "j": 1,
+  "cls": 2,
+  "box": [
+   158,
+   0,
+   546,
+   29
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 108,
+  "split": "val",
+  "scene": "scene_d1207_018",
+  "file": "wrist_f0285_p1_b070.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   385,
+   3,
+   638,
+   257
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 109,
+  "split": "val",
+  "scene": "scene_d1207_018",
+  "file": "wrist_f0285_p1_b070.jpg",
+  "j": 1,
+  "cls": 2,
+  "box": [
+   0,
+   0,
+   160,
+   102
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 110,
+  "split": "val",
+  "scene": "scene_d1207_018",
+  "file": "wrist_f0286_p1_b050.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   22,
+   0,
+   517,
+   242
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 111,
+  "split": "val",
+  "scene": "scene_d1207_018",
+  "file": "wrist_f0287_p1_b030.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   0,
+   36,
+   161,
+   316
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 112,
+  "split": "val",
+  "scene": "scene_d1207_021",
+  "file": "wrist_f0330_p0_b030.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   0,
+   124,
+   57,
+   334
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 113,
+  "split": "val",
+  "scene": "scene_d1207_021",
+  "file": "wrist_f0331_p0_b050.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   190,
+   0,
+   374,
+   260
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 114,
+  "split": "val",
+  "scene": "scene_d1207_021",
+  "file": "wrist_f0332_p0_b070.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   520,
+   0,
+   639,
+   277
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 115,
+  "split": "val",
+  "scene": "scene_d1207_021",
+  "file": "wrist_f0333_p0_b090.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   0,
+   67,
+   51,
+   229
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 116,
+  "split": "val",
+  "scene": "scene_d1207_021",
+  "file": "wrist_f0334_p0_b110.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   189,
+   0,
+   367,
+   154
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 117,
+  "split": "val",
+  "scene": "scene_d1207_021",
+  "file": "wrist_f0335_p0_b130.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   1,
+   216,
+   193,
+   477
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 118,
+  "split": "val",
+  "scene": "scene_d1207_021",
+  "file": "wrist_f0335_p0_b130.jpg",
+  "j": 1,
+  "cls": 2,
+  "box": [
+   557,
+   0,
+   639,
+   174
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 119,
+  "split": "val",
+  "scene": "scene_d1207_021",
+  "file": "wrist_f0336_p0_b150.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   279,
+   168,
+   520,
+   477
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 120,
+  "split": "val",
+  "scene": "scene_d1207_021",
+  "file": "wrist_f0337_p1_b150.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   237,
+   0,
+   544,
+   357
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 121,
+  "split": "val",
+  "scene": "scene_d1207_021",
+  "file": "wrist_f0338_p1_b130.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   0,
+   0,
+   148,
+   409
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 122,
+  "split": "val",
+  "scene": "scene_d1207_025",
+  "file": "wrist_f0386_p0_b030.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   0,
+   333,
+   64,
+   436
+  ],
+  "obj": "bag"
+ },
+ {
+  "id": 123,
+  "split": "val",
+  "scene": "scene_d1207_025",
+  "file": "wrist_f0387_p0_b050.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   22,
+   1,
+   370,
+   429
+  ],
+  "obj": "bag"
+ },
+ {
+  "id": 124,
+  "split": "val",
+  "scene": "scene_d1207_025",
+  "file": "wrist_f0388_p0_b070.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   336,
+   1,
+   637,
+   408
+  ],
+  "obj": "bag"
+ },
+ {
+  "id": 125,
+  "split": "val",
+  "scene": "scene_d1207_025",
+  "file": "wrist_f0389_p0_b090.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   1,
+   195,
+   251,
+   476
+  ],
+  "obj": "chocopie"
+ },
+ {
+  "id": 126,
+  "split": "val",
+  "scene": "scene_d1207_025",
+  "file": "wrist_f0390_p0_b110.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   1,
+   159,
+   514,
+   476
+  ],
+  "obj": "chocopie"
+ },
+ {
+  "id": 127,
+  "split": "val",
+  "scene": "scene_d1207_025",
+  "file": "wrist_f0391_p0_b130.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   204,
+   168,
+   637,
+   476
+  ],
+  "obj": "chocopie"
+ },
+ {
+  "id": 128,
+  "split": "val",
+  "scene": "scene_d1207_025",
+  "file": "wrist_f0392_p0_b150.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   415,
+   220,
+   638,
+   477
+  ],
+  "obj": "chocopie"
+ },
+ {
+  "id": 129,
+  "split": "val",
+  "scene": "scene_d1207_025",
+  "file": "wrist_f0393_p1_b150.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   389,
+   15,
+   638,
+   415
+  ],
+  "obj": "chocopie"
+ },
+ {
+  "id": 130,
+  "split": "val",
+  "scene": "scene_d1207_025",
+  "file": "wrist_f0394_p1_b130.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   93,
+   1,
+   637,
+   456
+  ],
+  "obj": "chocopie"
+ },
+ {
+  "id": 131,
+  "split": "val",
+  "scene": "scene_d1207_025",
+  "file": "wrist_f0395_p1_b110.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   1,
+   1,
+   552,
+   454
+  ],
+  "obj": "chocopie"
+ },
+ {
+  "id": 132,
+  "split": "val",
+  "scene": "scene_d1207_025",
+  "file": "wrist_f0396_p1_b090.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   1,
+   0,
+   286,
+   477
+  ],
+  "obj": "chocopie"
+ },
+ {
+  "id": 133,
+  "split": "val",
+  "scene": "scene_d1207_025",
+  "file": "wrist_f0396_p1_b090.jpg",
+  "j": 1,
+  "cls": 1,
+  "box": [
+   350,
+   323,
+   638,
+   477
+  ],
+  "obj": "snack"
+ },
+ {
+  "id": 134,
+  "split": "val",
+  "scene": "scene_d1207_025",
+  "file": "wrist_f0397_p1_b070.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   112,
+   302,
+   619,
+   477
+  ],
+  "obj": "snack"
+ },
+ {
+  "id": 135,
+  "split": "val",
+  "scene": "scene_d1207_025",
+  "file": "wrist_f0397_p1_b070.jpg",
+  "j": 1,
+  "cls": 1,
+  "box": [
+   330,
+   1,
+   636,
+   168
+  ],
+  "obj": "bag"
+ },
+ {
+  "id": 136,
+  "split": "val",
+  "scene": "scene_d1207_025",
+  "file": "wrist_f0397_p1_b070.jpg",
+  "j": 2,
+  "cls": 1,
+  "box": [
+   0,
+   265,
+   77,
+   479
+  ],
+  "obj": "bag"
+ },
+ {
+  "id": 137,
+  "split": "val",
+  "scene": "scene_d1207_025",
+  "file": "wrist_f0398_p1_b050.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   1,
+   0,
+   361,
+   195
+  ],
+  "obj": "bag"
+ },
+ {
+  "id": 138,
+  "split": "val",
+  "scene": "scene_d1207_025",
+  "file": "wrist_f0398_p1_b050.jpg",
+  "j": 1,
+  "cls": 1,
+  "box": [
+   1,
+   357,
+   360,
+   477
+  ],
+  "obj": "snack"
+ },
+ {
+  "id": 139,
+  "split": "val",
+  "scene": "scene_d1207_025",
+  "file": "wrist_f0399_p1_b030.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   4,
+   455,
+   100,
+   478
+  ],
+  "obj": "snack"
+ },
+ {
+  "id": 140,
+  "split": "val",
+  "scene": "scene_d1207_039",
+  "file": "wrist_f0582_p0_b030.jpg",
+  "j": 0,
+  "cls": 0,
+  "box": [
+   0,
+   361,
+   84,
+   478
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 141,
+  "split": "val",
+  "scene": "scene_d1207_039",
+  "file": "wrist_f0583_p0_b050.jpg",
+  "j": 0,
+  "cls": 0,
+  "box": [
+   83,
+   0,
+   342,
+   206
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 142,
+  "split": "val",
+  "scene": "scene_d1207_039",
+  "file": "wrist_f0583_p0_b050.jpg",
+  "j": 1,
+  "cls": 0,
+  "box": [
+   26,
+   219,
+   375,
+   477
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 143,
+  "split": "val",
+  "scene": "scene_d1207_039",
+  "file": "wrist_f0584_p0_b070.jpg",
+  "j": 0,
+  "cls": 0,
+  "box": [
+   298,
+   217,
+   638,
+   477
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 144,
+  "split": "val",
+  "scene": "scene_d1207_039",
+  "file": "wrist_f0584_p0_b070.jpg",
+  "j": 1,
+  "cls": 0,
+  "box": [
+   0,
+   85,
+   141,
+   363
+  ],
+  "obj": "carton"
+ },
+ {
+  "id": 145,
+  "split": "val",
+  "scene": "scene_d1207_039",
+  "file": "wrist_f0584_p0_b070.jpg",
+  "j": 2,
+  "cls": 0,
+  "box": [
+   424,
+   0,
+   638,
+   195
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 146,
+  "split": "val",
+  "scene": "scene_d1207_039",
+  "file": "wrist_f0585_p0_b090.jpg",
+  "j": 0,
+  "cls": 0,
+  "box": [
+   42,
+   9,
+   610,
+   476
+  ],
+  "obj": "carton"
+ },
+ {
+  "id": 147,
+  "split": "val",
+  "scene": "scene_d1207_039",
+  "file": "wrist_f0585_p0_b090.jpg",
+  "j": 1,
+  "cls": 0,
+  "box": [
+   580,
+   347,
+   638,
+   477
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 148,
+  "split": "val",
+  "scene": "scene_d1207_039",
+  "file": "wrist_f0586_p0_b110.jpg",
+  "j": 0,
+  "cls": 0,
+  "box": [
+   2,
+   1,
+   234,
+   183
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 149,
+  "split": "val",
+  "scene": "scene_d1207_039",
+  "file": "wrist_f0586_p0_b110.jpg",
+  "j": 1,
+  "cls": 0,
+  "box": [
+   469,
+   9,
+   638,
+   477
+  ],
+  "obj": "carton"
+ },
+ {
+  "id": 150,
+  "split": "val",
+  "scene": "scene_d1207_039",
+  "file": "wrist_f0587_p0_b130.jpg",
+  "j": 0,
+  "cls": 0,
+  "box": [
+   351,
+   0,
+   610,
+   138
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 151,
+  "split": "val",
+  "scene": "scene_d1207_039",
+  "file": "wrist_f0591_p1_b110.jpg",
+  "j": 0,
+  "cls": 0,
+  "box": [
+   477,
+   1,
+   638,
+   369
+  ],
+  "obj": "carton"
+ },
+ {
+  "id": 152,
+  "split": "val",
+  "scene": "scene_d1207_039",
+  "file": "wrist_f0592_p1_b090.jpg",
+  "j": 0,
+  "cls": 0,
+  "box": [
+   2,
+   2,
+   637,
+   476
+  ],
+  "obj": "carton"
+ },
+ {
+  "id": 153,
+  "split": "val",
+  "scene": "scene_d1207_039",
+  "file": "wrist_f0593_p1_b070.jpg",
+  "j": 0,
+  "cls": 0,
+  "box": [
+   1,
+   11,
+   196,
+   406
+  ],
+  "obj": "carton"
+ },
+ {
+  "id": 154,
+  "split": "val",
+  "scene": "scene_d1207_039",
+  "file": "wrist_f0593_p1_b070.jpg",
+  "j": 1,
+  "cls": 0,
+  "box": [
+   276,
+   1,
+   638,
+   332
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 155,
+  "split": "val",
+  "scene": "scene_d1207_039",
+  "file": "wrist_f0594_p1_b050.jpg",
+  "j": 0,
+  "cls": 0,
+  "box": [
+   1,
+   1,
+   374,
+   372
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 156,
+  "split": "val",
+  "scene": "scene_d1207_055",
+  "file": "wrist_f0806_p0_b030.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   0,
+   132,
+   120,
+   320
+  ],
+  "obj": "bag"
+ },
+ {
+  "id": 157,
+  "split": "val",
+  "scene": "scene_d1207_055",
+  "file": "wrist_f0807_p0_b050.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   1,
+   40,
+   434,
+   312
+  ],
+  "obj": "bag"
+ },
+ {
+  "id": 158,
+  "split": "val",
+  "scene": "scene_d1207_055",
+  "file": "wrist_f0807_p0_b050.jpg",
+  "j": 1,
+  "cls": 1,
+  "box": [
+   3,
+   429,
+   182,
+   479
+  ],
+  "obj": "chocopie"
+ },
+ {
+  "id": 159,
+  "split": "val",
+  "scene": "scene_d1207_055",
+  "file": "wrist_f0808_p0_b070.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   180,
+   56,
+   638,
+   274
+  ],
+  "obj": "bag"
+ },
+ {
+  "id": 160,
+  "split": "val",
+  "scene": "scene_d1207_055",
+  "file": "wrist_f0808_p0_b070.jpg",
+  "j": 1,
+  "cls": 1,
+  "box": [
+   146,
+   381,
+   388,
+   477
+  ],
+  "obj": "chocopie"
+ },
+ {
+  "id": 161,
+  "split": "val",
+  "scene": "scene_d1207_055",
+  "file": "wrist_f0809_p0_b090.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   0,
+   121,
+   105,
+   381
+  ],
+  "obj": "snack"
+ },
+ {
+  "id": 162,
+  "split": "val",
+  "scene": "scene_d1207_055",
+  "file": "wrist_f0809_p0_b090.jpg",
+  "j": 1,
+  "cls": 1,
+  "box": [
+   534,
+   149,
+   638,
+   273
+  ],
+  "obj": "bag"
+ },
+ {
+  "id": 163,
+  "split": "val",
+  "scene": "scene_d1207_055",
+  "file": "wrist_f0809_p0_b090.jpg",
+  "j": 2,
+  "cls": 1,
+  "box": [
+   50,
+   387,
+   635,
+   479
+  ],
+  "obj": "chocopie"
+ },
+ {
+  "id": 164,
+  "split": "val",
+  "scene": "scene_d1207_055",
+  "file": "wrist_f0810_p0_b110.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   100,
+   35,
+   440,
+   306
+  ],
+  "obj": "snack"
+ },
+ {
+  "id": 165,
+  "split": "val",
+  "scene": "scene_d1207_055",
+  "file": "wrist_f0810_p0_b110.jpg",
+  "j": 1,
+  "cls": 1,
+  "box": [
+   238,
+   384,
+   621,
+   479
+  ],
+  "obj": "chocopie"
+ },
+ {
+  "id": 166,
+  "split": "val",
+  "scene": "scene_d1207_055",
+  "file": "wrist_f0811_p0_b130.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   422,
+   51,
+   638,
+   311
+  ],
+  "obj": "snack"
+ },
+ {
+  "id": 167,
+  "split": "val",
+  "scene": "scene_d1207_055",
+  "file": "wrist_f0811_p0_b130.jpg",
+  "j": 1,
+  "cls": 1,
+  "box": [
+   519,
+   406,
+   639,
+   479
+  ],
+  "obj": "chocopie"
+ },
+ {
+  "id": 168,
+  "split": "val",
+  "scene": "scene_d1207_055",
+  "file": "wrist_f0814_p1_b130.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   498,
+   178,
+   638,
+   476
+  ],
+  "obj": "chocopie"
+ },
+ {
+  "id": 169,
+  "split": "val",
+  "scene": "scene_d1207_055",
+  "file": "wrist_f0814_p1_b130.jpg",
+  "j": 1,
+  "cls": 1,
+  "box": [
+   516,
+   0,
+   638,
+   50
+  ],
+  "obj": "chocopie"
+ },
+ {
+  "id": 170,
+  "split": "val",
+  "scene": "scene_d1207_055",
+  "file": "wrist_f0815_p1_b110.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   175,
+   133,
+   639,
+   480
+  ],
+  "obj": "chocopie"
+ },
+ {
+  "id": 171,
+  "split": "val",
+  "scene": "scene_d1207_055",
+  "file": "wrist_f0815_p1_b110.jpg",
+  "j": 1,
+  "cls": 1,
+  "box": [
+   21,
+   1,
+   343,
+   50
+  ],
+  "obj": "chocopie"
+ },
+ {
+  "id": 172,
+  "split": "val",
+  "scene": "scene_d1207_055",
+  "file": "wrist_f0816_p1_b090.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   0,
+   116,
+   636,
+   480
+  ],
+  "obj": "chocopie"
+ },
+ {
+  "id": 173,
+  "split": "val",
+  "scene": "scene_d1207_055",
+  "file": "wrist_f0817_p1_b070.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   2,
+   132,
+   505,
+   476
+  ],
+  "obj": "chocopie"
+ },
+ {
+  "id": 174,
+  "split": "val",
+  "scene": "scene_d1207_055",
+  "file": "wrist_f0818_p1_b050.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   1,
+   216,
+   261,
+   477
+  ],
+  "obj": "chocopie"
+ },
+ {
+  "id": 175,
+  "split": "val",
+  "scene": "scene_d1207_055",
+  "file": "wrist_f0819_p1_b030.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   0,
+   0,
+   52,
+   43
+  ],
+  "obj": "bag"
+ },
+ {
+  "id": 176,
+  "split": "val",
+  "scene": "scene_d1207_058",
+  "file": "wrist_f0849_p0_b050.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   26,
+   131,
+   291,
+   475
+  ],
+  "obj": "bag"
+ },
+ {
+  "id": 177,
+  "split": "val",
+  "scene": "scene_d1207_058",
+  "file": "wrist_f0850_p0_b070.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   293,
+   88,
+   603,
+   475
+  ],
+  "obj": "bag"
+ },
+ {
+  "id": 178,
+  "split": "val",
+  "scene": "scene_d1207_058",
+  "file": "wrist_f0851_p0_b090.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   1,
+   55,
+   254,
+   388
+  ],
+  "obj": "chocopie"
+ },
+ {
+  "id": 179,
+  "split": "val",
+  "scene": "scene_d1207_058",
+  "file": "wrist_f0852_p0_b110.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   5,
+   1,
+   585,
+   366
+  ],
+  "obj": "chocopie"
+ },
+ {
+  "id": 180,
+  "split": "val",
+  "scene": "scene_d1207_058",
+  "file": "wrist_f0853_p0_b130.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   344,
+   1,
+   638,
+   298
+  ],
+  "obj": "chocopie"
+ },
+ {
+  "id": 181,
+  "split": "val",
+  "scene": "scene_d1207_058",
+  "file": "wrist_f0853_p0_b130.jpg",
+  "j": 1,
+  "cls": 1,
+  "box": [
+   386,
+   426,
+   539,
+   477
+  ],
+  "obj": "snack"
+ },
+ {
+  "id": 182,
+  "split": "val",
+  "scene": "scene_d1207_058",
+  "file": "wrist_f0856_p1_b130.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   382,
+   195,
+   638,
+   476
+  ],
+  "obj": "snack"
+ },
+ {
+  "id": 183,
+  "split": "val",
+  "scene": "scene_d1207_058",
+  "file": "wrist_f0857_p1_b110.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   51,
+   230,
+   478,
+   476
+  ],
+  "obj": "snack"
+ },
+ {
+  "id": 184,
+  "split": "val",
+  "scene": "scene_d1207_058",
+  "file": "wrist_f0857_p1_b110.jpg",
+  "j": 1,
+  "cls": 1,
+  "box": [
+   197,
+   0,
+   568,
+   120
+  ],
+  "obj": "chocopie"
+ },
+ {
+  "id": 185,
+  "split": "val",
+  "scene": "scene_d1207_058",
+  "file": "wrist_f0858_p1_b090.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   0,
+   0,
+   110,
+   96
+  ],
+  "obj": "chocopie"
+ },
+ {
+  "id": 186,
+  "split": "val",
+  "scene": "scene_d1207_058",
+  "file": "wrist_f0858_p1_b090.jpg",
+  "j": 1,
+  "cls": 1,
+  "box": [
+   1,
+   328,
+   184,
+   475
+  ],
+  "obj": "snack"
+ },
+ {
+  "id": 187,
+  "split": "val",
+  "scene": "scene_d1207_058",
+  "file": "wrist_f0859_p1_b070.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   272,
+   1,
+   616,
+   474
+  ],
+  "obj": "bag"
+ },
+ {
+  "id": 188,
+  "split": "val",
+  "scene": "scene_d1207_058",
+  "file": "wrist_f0860_p1_b050.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   1,
+   0,
+   196,
+   476
+  ],
+  "obj": "bag"
+ },
+ {
+  "id": 189,
+  "split": "test",
+  "scene": "scene_d1207_010",
+  "file": "wrist_f0156_p0_b050.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   1,
+   76,
+   251,
+   336
+  ],
+  "obj": "snack"
+ },
+ {
+  "id": 190,
+  "split": "test",
+  "scene": "scene_d1207_010",
+  "file": "wrist_f0157_p0_b070.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   237,
+   43,
+   570,
+   297
+  ],
+  "obj": "snack"
+ },
+ {
+  "id": 191,
+  "split": "test",
+  "scene": "scene_d1207_010",
+  "file": "wrist_f0158_p0_b090.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   117,
+   402,
+   505,
+   477
+  ],
+  "obj": "bag"
+ },
+ {
+  "id": 192,
+  "split": "test",
+  "scene": "scene_d1207_010",
+  "file": "wrist_f0158_p0_b090.jpg",
+  "j": 1,
+  "cls": 1,
+  "box": [
+   0,
+   307,
+   106,
+   477
+  ],
+  "obj": "chocopie"
+ },
+ {
+  "id": 193,
+  "split": "test",
+  "scene": "scene_d1207_010",
+  "file": "wrist_f0158_p0_b090.jpg",
+  "j": 2,
+  "cls": 1,
+  "box": [
+   554,
+   144,
+   638,
+   296
+  ],
+  "obj": "snack"
+ },
+ {
+  "id": 194,
+  "split": "test",
+  "scene": "scene_d1207_010",
+  "file": "wrist_f0159_p0_b110.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   334,
+   387,
+   636,
+   477
+  ],
+  "obj": "bag"
+ },
+ {
+  "id": 195,
+  "split": "test",
+  "scene": "scene_d1207_010",
+  "file": "wrist_f0159_p0_b110.jpg",
+  "j": 1,
+  "cls": 1,
+  "box": [
+   1,
+   84,
+   383,
+   476
+  ],
+  "obj": "chocopie"
+ },
+ {
+  "id": 196,
+  "split": "test",
+  "scene": "scene_d1207_010",
+  "file": "wrist_f0160_p0_b130.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   37,
+   38,
+   637,
+   476
+  ],
+  "obj": "chocopie"
+ },
+ {
+  "id": 197,
+  "split": "test",
+  "scene": "scene_d1207_010",
+  "file": "wrist_f0161_p0_b150.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   350,
+   155,
+   637,
+   476
+  ],
+  "obj": "chocopie"
+ },
+ {
+  "id": 198,
+  "split": "test",
+  "scene": "scene_d1207_010",
+  "file": "wrist_f0162_p1_b150.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   336,
+   0,
+   638,
+   353
+  ],
+  "obj": "chocopie"
+ },
+ {
+  "id": 199,
+  "split": "test",
+  "scene": "scene_d1207_010",
+  "file": "wrist_f0163_p1_b130.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   3,
+   0,
+   637,
+   400
+  ],
+  "obj": "chocopie"
+ },
+ {
+  "id": 200,
+  "split": "test",
+  "scene": "scene_d1207_010",
+  "file": "wrist_f0163_p1_b130.jpg",
+  "j": 1,
+  "cls": 1,
+  "box": [
+   543,
+   292,
+   639,
+   479
+  ],
+  "obj": "bag"
+ },
+ {
+  "id": 201,
+  "split": "test",
+  "scene": "scene_d1207_010",
+  "file": "wrist_f0164_p1_b110.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   259,
+   146,
+   637,
+   475
+  ],
+  "obj": "bag"
+ },
+ {
+  "id": 202,
+  "split": "test",
+  "scene": "scene_d1207_010",
+  "file": "wrist_f0164_p1_b110.jpg",
+  "j": 1,
+  "cls": 1,
+  "box": [
+   0,
+   1,
+   382,
+   399
+  ],
+  "obj": "chocopie"
+ },
+ {
+  "id": 203,
+  "split": "test",
+  "scene": "scene_d1207_010",
+  "file": "wrist_f0165_p1_b090.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   2,
+   163,
+   637,
+   476
+  ],
+  "obj": "bag"
+ },
+ {
+  "id": 204,
+  "split": "test",
+  "scene": "scene_d1207_010",
+  "file": "wrist_f0166_p1_b070.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   1,
+   184,
+   370,
+   476
+  ],
+  "obj": "bag"
+ },
+ {
+  "id": 205,
+  "split": "test",
+  "scene": "scene_d1207_010",
+  "file": "wrist_f0167_p1_b050.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   0,
+   0,
+   132,
+   84
+  ],
+  "obj": "snack"
+ },
+ {
+  "id": 206,
+  "split": "test",
+  "scene": "scene_d1207_017",
+  "file": "wrist_f0260_p0_b030.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   93,
+   341,
+   329,
+   477
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 207,
+  "split": "test",
+  "scene": "scene_d1207_017",
+  "file": "wrist_f0261_p0_b050.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   149,
+   0,
+   318,
+   182
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 208,
+  "split": "test",
+  "scene": "scene_d1207_017",
+  "file": "wrist_f0261_p0_b050.jpg",
+  "j": 1,
+  "cls": 2,
+  "box": [
+   423,
+   327,
+   628,
+   478
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 209,
+  "split": "test",
+  "scene": "scene_d1207_017",
+  "file": "wrist_f0262_p0_b070.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   495,
+   1,
+   638,
+   195
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 210,
+  "split": "test",
+  "scene": "scene_d1207_017",
+  "file": "wrist_f0263_p0_b090.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   0,
+   77,
+   31,
+   186
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 211,
+  "split": "test",
+  "scene": "scene_d1207_017",
+  "file": "wrist_f0264_p0_b110.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   187,
+   0,
+   348,
+   129
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 212,
+  "split": "test",
+  "scene": "scene_d1207_017",
+  "file": "wrist_f0264_p0_b110.jpg",
+  "j": 1,
+  "cls": 2,
+  "box": [
+   36,
+   275,
+   242,
+   477
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 213,
+  "split": "test",
+  "scene": "scene_d1207_017",
+  "file": "wrist_f0265_p0_b130.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   556,
+   0,
+   639,
+   137
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 214,
+  "split": "test",
+  "scene": "scene_d1207_017",
+  "file": "wrist_f0265_p0_b130.jpg",
+  "j": 1,
+  "cls": 2,
+  "box": [
+   335,
+   242,
+   521,
+   477
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 215,
+  "split": "test",
+  "scene": "scene_d1207_017",
+  "file": "wrist_f0266_p0_b150.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   620,
+   407,
+   639,
+   478
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 216,
+  "split": "test",
+  "scene": "scene_d1207_017",
+  "file": "wrist_f0268_p1_b130.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   322,
+   0,
+   560,
+   473
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 217,
+  "split": "test",
+  "scene": "scene_d1207_017",
+  "file": "wrist_f0269_p1_b110.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   0,
+   4,
+   231,
+   477
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 218,
+  "split": "test",
+  "scene": "scene_d1207_017",
+  "file": "wrist_f0272_p1_b050.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   418,
+   89,
+   638,
+   409
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 219,
+  "split": "test",
+  "scene": "scene_d1207_017",
+  "file": "wrist_f0273_p1_b030.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   1,
+   110,
+   334,
+   424
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 220,
+  "split": "test",
+  "scene": "scene_d1207_029",
+  "file": "wrist_f0444_p0_b070.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   1,
+   159,
+   294,
+   471
+  ],
+  "obj": "bag"
+ },
+ {
+  "id": 221,
+  "split": "test",
+  "scene": "scene_d1207_029",
+  "file": "wrist_f0444_p0_b070.jpg",
+  "j": 1,
+  "cls": 1,
+  "box": [
+   188,
+   431,
+   374,
+   477
+  ],
+  "obj": "chocopie"
+ },
+ {
+  "id": 222,
+  "split": "test",
+  "scene": "scene_d1207_029",
+  "file": "wrist_f0445_p0_b090.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   101,
+   113,
+   626,
+   441
+  ],
+  "obj": "bag"
+ },
+ {
+  "id": 223,
+  "split": "test",
+  "scene": "scene_d1207_029",
+  "file": "wrist_f0445_p0_b090.jpg",
+  "j": 1,
+  "cls": 1,
+  "box": [
+   23,
+   389,
+   624,
+   477
+  ],
+  "obj": "chocopie"
+ },
+ {
+  "id": 224,
+  "split": "test",
+  "scene": "scene_d1207_029",
+  "file": "wrist_f0446_p0_b110.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   411,
+   122,
+   638,
+   436
+  ],
+  "obj": "bag"
+ },
+ {
+  "id": 225,
+  "split": "test",
+  "scene": "scene_d1207_029",
+  "file": "wrist_f0446_p0_b110.jpg",
+  "j": 1,
+  "cls": 1,
+  "box": [
+   239,
+   330,
+   635,
+   476
+  ],
+  "obj": "chocopie"
+ },
+ {
+  "id": 226,
+  "split": "test",
+  "scene": "scene_d1207_029",
+  "file": "wrist_f0446_p0_b110.jpg",
+  "j": 2,
+  "cls": 1,
+  "box": [
+   0,
+   380,
+   42,
+   479
+  ],
+  "obj": "snack"
+ },
+ {
+  "id": 227,
+  "split": "test",
+  "scene": "scene_d1207_029",
+  "file": "wrist_f0447_p0_b130.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   24,
+   231,
+   299,
+   476
+  ],
+  "obj": "snack"
+ },
+ {
+  "id": 228,
+  "split": "test",
+  "scene": "scene_d1207_029",
+  "file": "wrist_f0447_p0_b130.jpg",
+  "j": 1,
+  "cls": 1,
+  "box": [
+   487,
+   346,
+   639,
+   479
+  ],
+  "obj": "chocopie"
+ },
+ {
+  "id": 229,
+  "split": "test",
+  "scene": "scene_d1207_029",
+  "file": "wrist_f0448_p0_b150.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   324,
+   198,
+   605,
+   476
+  ],
+  "obj": "snack"
+ },
+ {
+  "id": 230,
+  "split": "test",
+  "scene": "scene_d1207_029",
+  "file": "wrist_f0449_p1_b150.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   304,
+   1,
+   637,
+   360
+  ],
+  "obj": "snack"
+ },
+ {
+  "id": 231,
+  "split": "test",
+  "scene": "scene_d1207_029",
+  "file": "wrist_f0450_p1_b130.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   1,
+   1,
+   278,
+   376
+  ],
+  "obj": "snack"
+ },
+ {
+  "id": 232,
+  "split": "test",
+  "scene": "scene_d1207_029",
+  "file": "wrist_f0450_p1_b130.jpg",
+  "j": 1,
+  "cls": 1,
+  "box": [
+   436,
+   144,
+   638,
+   476
+  ],
+  "obj": "chocopie"
+ },
+ {
+  "id": 233,
+  "split": "test",
+  "scene": "scene_d1207_029",
+  "file": "wrist_f0451_p1_b110.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   431,
+   0,
+   638,
+   228
+  ],
+  "obj": "bag"
+ },
+ {
+  "id": 234,
+  "split": "test",
+  "scene": "scene_d1207_029",
+  "file": "wrist_f0451_p1_b110.jpg",
+  "j": 1,
+  "cls": 1,
+  "box": [
+   151,
+   63,
+   637,
+   476
+  ],
+  "obj": "chocopie"
+ },
+ {
+  "id": 235,
+  "split": "test",
+  "scene": "scene_d1207_029",
+  "file": "wrist_f0452_p1_b090.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   1,
+   160,
+   636,
+   476
+  ],
+  "obj": "chocopie"
+ },
+ {
+  "id": 236,
+  "split": "test",
+  "scene": "scene_d1207_029",
+  "file": "wrist_f0452_p1_b090.jpg",
+  "j": 1,
+  "cls": 1,
+  "box": [
+   40,
+   1,
+   637,
+   240
+  ],
+  "obj": "bag"
+ },
+ {
+  "id": 237,
+  "split": "test",
+  "scene": "scene_d1207_029",
+  "file": "wrist_f0453_p1_b070.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   1,
+   201,
+   428,
+   476
+  ],
+  "obj": "chocopie"
+ },
+ {
+  "id": 238,
+  "split": "test",
+  "scene": "scene_d1207_029",
+  "file": "wrist_f0453_p1_b070.jpg",
+  "j": 1,
+  "cls": 1,
+  "box": [
+   1,
+   0,
+   270,
+   210
+  ],
+  "obj": "bag"
+ },
+ {
+  "id": 239,
+  "split": "test",
+  "scene": "scene_d1207_029",
+  "file": "wrist_f0454_p1_b050.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   0,
+   273,
+   167,
+   477
+  ],
+  "obj": "chocopie"
+ },
+ {
+  "id": 240,
+  "split": "test",
+  "scene": "scene_d1207_036",
+  "file": "wrist_f0540_p0_b030.jpg",
+  "j": 0,
+  "cls": 0,
+  "box": [
+   0,
+   128,
+   193,
+   420
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 241,
+  "split": "test",
+  "scene": "scene_d1207_036",
+  "file": "wrist_f0541_p0_b050.jpg",
+  "j": 0,
+  "cls": 0,
+  "box": [
+   1,
+   0,
+   209,
+   279
+  ],
+  "obj": "carton"
+ },
+ {
+  "id": 242,
+  "split": "test",
+  "scene": "scene_d1207_036",
+  "file": "wrist_f0541_p0_b050.jpg",
+  "j": 1,
+  "cls": 0,
+  "box": [
+   219,
+   57,
+   509,
+   369
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 243,
+  "split": "test",
+  "scene": "scene_d1207_036",
+  "file": "wrist_f0542_p0_b070.jpg",
+  "j": 0,
+  "cls": 0,
+  "box": [
+   288,
+   0,
+   546,
+   239
+  ],
+  "obj": "carton"
+ },
+ {
+  "id": 244,
+  "split": "test",
+  "scene": "scene_d1207_036",
+  "file": "wrist_f0542_p0_b070.jpg",
+  "j": 1,
+  "cls": 0,
+  "box": [
+   530,
+   127,
+   638,
+   381
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 245,
+  "split": "test",
+  "scene": "scene_d1207_036",
+  "file": "wrist_f0544_p0_b110.jpg",
+  "j": 0,
+  "cls": 0,
+  "box": [
+   1,
+   72,
+   225,
+   353
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 246,
+  "split": "test",
+  "scene": "scene_d1207_036",
+  "file": "wrist_f0545_p0_b130.jpg",
+  "j": 0,
+  "cls": 0,
+  "box": [
+   275,
+   22,
+   565,
+   313
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 247,
+  "split": "test",
+  "scene": "scene_d1207_036",
+  "file": "wrist_f0545_p0_b130.jpg",
+  "j": 1,
+  "cls": 0,
+  "box": [
+   0,
+   225,
+   235,
+   479
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 248,
+  "split": "test",
+  "scene": "scene_d1207_036",
+  "file": "wrist_f0546_p0_b150.jpg",
+  "j": 0,
+  "cls": 0,
+  "box": [
+   203,
+   163,
+   515,
+   477
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 249,
+  "split": "test",
+  "scene": "scene_d1207_036",
+  "file": "wrist_f0547_p1_b150.jpg",
+  "j": 0,
+  "cls": 0,
+  "box": [
+   142,
+   0,
+   547,
+   280
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 250,
+  "split": "test",
+  "scene": "scene_d1207_036",
+  "file": "wrist_f0548_p1_b130.jpg",
+  "j": 0,
+  "cls": 0,
+  "box": [
+   1,
+   0,
+   180,
+   348
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 251,
+  "split": "test",
+  "scene": "scene_d1207_036",
+  "file": "wrist_f0548_p1_b130.jpg",
+  "j": 1,
+  "cls": 0,
+  "box": [
+   321,
+   0,
+   498,
+   43
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 252,
+  "split": "test",
+  "scene": "scene_d1207_036",
+  "file": "wrist_f0549_p1_b110.jpg",
+  "j": 0,
+  "cls": 0,
+  "box": [
+   0,
+   0,
+   107,
+   103
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 253,
+  "split": "test",
+  "scene": "scene_d1207_036",
+  "file": "wrist_f0551_p1_b070.jpg",
+  "j": 0,
+  "cls": 0,
+  "box": [
+   573,
+   0,
+   638,
+   114
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 254,
+  "split": "test",
+  "scene": "scene_d1207_036",
+  "file": "wrist_f0552_p1_b050.jpg",
+  "j": 0,
+  "cls": 0,
+  "box": [
+   172,
+   0,
+   539,
+   113
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 255,
+  "split": "test",
+  "scene": "scene_d1207_036",
+  "file": "wrist_f0553_p1_b030.jpg",
+  "j": 0,
+  "cls": 0,
+  "box": [
+   0,
+   0,
+   138,
+   181
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 256,
+  "split": "test",
+  "scene": "scene_d1207_038",
+  "file": "wrist_f0568_p0_b030.jpg",
+  "j": 0,
+  "cls": 0,
+  "box": [
+   1,
+   1,
+   307,
+   317
+  ],
+  "obj": "carton"
+ },
+ {
+  "id": 257,
+  "split": "test",
+  "scene": "scene_d1207_038",
+  "file": "wrist_f0568_p0_b030.jpg",
+  "j": 1,
+  "cls": 0,
+  "box": [
+   0,
+   349,
+   118,
+   479
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 258,
+  "split": "test",
+  "scene": "scene_d1207_038",
+  "file": "wrist_f0569_p0_b050.jpg",
+  "j": 0,
+  "cls": 0,
+  "box": [
+   385,
+   0,
+   638,
+   314
+  ],
+  "obj": "carton"
+ },
+ {
+  "id": 259,
+  "split": "test",
+  "scene": "scene_d1207_038",
+  "file": "wrist_f0569_p0_b050.jpg",
+  "j": 1,
+  "cls": 0,
+  "box": [
+   26,
+   218,
+   376,
+   477
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 260,
+  "split": "test",
+  "scene": "scene_d1207_038",
+  "file": "wrist_f0570_p0_b070.jpg",
+  "j": 0,
+  "cls": 0,
+  "box": [
+   1,
+   140,
+   181,
+   407
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 261,
+  "split": "test",
+  "scene": "scene_d1207_038",
+  "file": "wrist_f0570_p0_b070.jpg",
+  "j": 1,
+  "cls": 0,
+  "box": [
+   299,
+   215,
+   638,
+   477
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 262,
+  "split": "test",
+  "scene": "scene_d1207_038",
+  "file": "wrist_f0571_p0_b090.jpg",
+  "j": 0,
+  "cls": 0,
+  "box": [
+   194,
+   82,
+   509,
+   361
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 263,
+  "split": "test",
+  "scene": "scene_d1207_038",
+  "file": "wrist_f0571_p0_b090.jpg",
+  "j": 1,
+  "cls": 0,
+  "box": [
+   572,
+   332,
+   639,
+   479
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 264,
+  "split": "test",
+  "scene": "scene_d1207_038",
+  "file": "wrist_f0572_p0_b110.jpg",
+  "j": 0,
+  "cls": 0,
+  "box": [
+   12,
+   345,
+   257,
+   478
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 265,
+  "split": "test",
+  "scene": "scene_d1207_038",
+  "file": "wrist_f0572_p0_b110.jpg",
+  "j": 1,
+  "cls": 0,
+  "box": [
+   516,
+   142,
+   639,
+   385
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 266,
+  "split": "test",
+  "scene": "scene_d1207_038",
+  "file": "wrist_f0573_p0_b130.jpg",
+  "j": 0,
+  "cls": 0,
+  "box": [
+   248,
+   307,
+   568,
+   478
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 267,
+  "split": "test",
+  "scene": "scene_d1207_038",
+  "file": "wrist_f0574_p0_b150.jpg",
+  "j": 0,
+  "cls": 0,
+  "box": [
+   524,
+   380,
+   638,
+   478
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 268,
+  "split": "test",
+  "scene": "scene_d1207_038",
+  "file": "wrist_f0575_p1_b150.jpg",
+  "j": 0,
+  "cls": 0,
+  "box": [
+   555,
+   175,
+   638,
+   477
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 269,
+  "split": "test",
+  "scene": "scene_d1207_038",
+  "file": "wrist_f0576_p1_b130.jpg",
+  "j": 0,
+  "cls": 0,
+  "box": [
+   211,
+   43,
+   630,
+   477
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 270,
+  "split": "test",
+  "scene": "scene_d1207_038",
+  "file": "wrist_f0577_p1_b110.jpg",
+  "j": 0,
+  "cls": 0,
+  "box": [
+   1,
+   106,
+   278,
+   477
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 271,
+  "split": "test",
+  "scene": "scene_d1207_038",
+  "file": "wrist_f0577_p1_b110.jpg",
+  "j": 1,
+  "cls": 0,
+  "box": [
+   546,
+   0,
+   640,
+   83
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 272,
+  "split": "test",
+  "scene": "scene_d1207_038",
+  "file": "wrist_f0578_p1_b090.jpg",
+  "j": 0,
+  "cls": 0,
+  "box": [
+   180,
+   0,
+   499,
+   102
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 273,
+  "split": "test",
+  "scene": "scene_d1207_038",
+  "file": "wrist_f0579_p1_b070.jpg",
+  "j": 0,
+  "cls": 0,
+  "box": [
+   280,
+   1,
+   638,
+   331
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 274,
+  "split": "test",
+  "scene": "scene_d1207_038",
+  "file": "wrist_f0579_p1_b070.jpg",
+  "j": 1,
+  "cls": 0,
+  "box": [
+   1,
+   0,
+   126,
+   172
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 275,
+  "split": "test",
+  "scene": "scene_d1207_038",
+  "file": "wrist_f0580_p1_b050.jpg",
+  "j": 0,
+  "cls": 0,
+  "box": [
+   1,
+   1,
+   374,
+   372
+  ],
+  "obj": "ball"
+ },
+ {
+  "id": 276,
+  "split": "test",
+  "scene": "scene_d1207_038",
+  "file": "wrist_f0580_p1_b050.jpg",
+  "j": 1,
+  "cls": 0,
+  "box": [
+   511,
+   0,
+   635,
+   53
+  ],
+  "obj": "carton"
+ },
+ {
+  "id": 277,
+  "split": "test",
+  "scene": "scene_d1207_038",
+  "file": "wrist_f0581_p1_b030.jpg",
+  "j": 0,
+  "cls": 0,
+  "box": [
+   44,
+   0,
+   243,
+   49
+  ],
+  "obj": "carton"
+ },
+ {
+  "id": 278,
+  "split": "test",
+  "scene": "scene_d1207_038",
+  "file": "wrist_f0581_p1_b030.jpg",
+  "j": 1,
+  "cls": 0,
+  "box": [
+   0,
+   278,
+   19,
+   371
+  ],
+  "obj": "carton"
+ },
+ {
+  "id": 279,
+  "split": "test",
+  "scene": "scene_d1207_052",
+  "file": "wrist_f0765_p0_b050.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   1,
+   48,
+   272,
+   260
+  ],
+  "obj": "bag"
+ },
+ {
+  "id": 280,
+  "split": "test",
+  "scene": "scene_d1207_052",
+  "file": "wrist_f0766_p0_b070.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   22,
+   14,
+   582,
+   276
+  ],
+  "obj": "bag"
+ },
+ {
+  "id": 281,
+  "split": "test",
+  "scene": "scene_d1207_052",
+  "file": "wrist_f0767_p0_b090.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   0,
+   88,
+   218,
+   443
+  ],
+  "obj": "chocopie"
+ },
+ {
+  "id": 282,
+  "split": "test",
+  "scene": "scene_d1207_052",
+  "file": "wrist_f0767_p0_b090.jpg",
+  "j": 1,
+  "cls": 1,
+  "box": [
+   367,
+   66,
+   638,
+   256
+  ],
+  "obj": "bag"
+ },
+ {
+  "id": 283,
+  "split": "test",
+  "scene": "scene_d1207_052",
+  "file": "wrist_f0768_p0_b110.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   2,
+   0,
+   512,
+   400
+  ],
+  "obj": "chocopie"
+ },
+ {
+  "id": 284,
+  "split": "test",
+  "scene": "scene_d1207_052",
+  "file": "wrist_f0769_p0_b130.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   372,
+   0,
+   638,
+   370
+  ],
+  "obj": "chocopie"
+ },
+ {
+  "id": 285,
+  "split": "test",
+  "scene": "scene_d1207_052",
+  "file": "wrist_f0772_p1_b130.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   409,
+   0,
+   638,
+   127
+  ],
+  "obj": "chocopie"
+ },
+ {
+  "id": 286,
+  "split": "test",
+  "scene": "scene_d1207_052",
+  "file": "wrist_f0773_p1_b110.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   318,
+   253,
+   638,
+   476
+  ],
+  "obj": "snack"
+ },
+ {
+  "id": 287,
+  "split": "test",
+  "scene": "scene_d1207_052",
+  "file": "wrist_f0773_p1_b110.jpg",
+  "j": 1,
+  "cls": 1,
+  "box": [
+   20,
+   0,
+   536,
+   159
+  ],
+  "obj": "chocopie"
+ },
+ {
+  "id": 288,
+  "split": "test",
+  "scene": "scene_d1207_052",
+  "file": "wrist_f0774_p1_b090.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   56,
+   246,
+   606,
+   476
+  ],
+  "obj": "snack"
+ },
+ {
+  "id": 289,
+  "split": "test",
+  "scene": "scene_d1207_052",
+  "file": "wrist_f0774_p1_b090.jpg",
+  "j": 1,
+  "cls": 1,
+  "box": [
+   0,
+   0,
+   195,
+   168
+  ],
+  "obj": "chocopie"
+ },
+ {
+  "id": 290,
+  "split": "test",
+  "scene": "scene_d1207_052",
+  "file": "wrist_f0775_p1_b070.jpg",
+  "j": 0,
+  "cls": 1,
+  "box": [
+   1,
+   320,
+   337,
+   477
+  ],
+  "obj": "snack"
+ },
+ {
+  "id": 291,
+  "split": "test",
+  "scene": "scene_d1207_067",
+  "file": "wrist_f0974_p0_b030.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   0,
+   186,
+   210,
+   359
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 292,
+  "split": "test",
+  "scene": "scene_d1207_067",
+  "file": "wrist_f0975_p0_b050.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   159,
+   99,
+   531,
+   313
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 293,
+  "split": "test",
+  "scene": "scene_d1207_067",
+  "file": "wrist_f0976_p0_b070.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   17,
+   219,
+   271,
+   476
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 294,
+  "split": "test",
+  "scene": "scene_d1207_067",
+  "file": "wrist_f0976_p0_b070.jpg",
+  "j": 1,
+  "cls": 2,
+  "box": [
+   481,
+   96,
+   639,
+   317
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 295,
+  "split": "test",
+  "scene": "scene_d1207_067",
+  "file": "wrist_f0977_p0_b090.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   347,
+   180,
+   581,
+   476
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 296,
+  "split": "test",
+  "scene": "scene_d1207_067",
+  "file": "wrist_f0978_p0_b110.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   123,
+   0,
+   323,
+   210
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 297,
+  "split": "test",
+  "scene": "scene_d1207_067",
+  "file": "wrist_f0978_p0_b110.jpg",
+  "j": 1,
+  "cls": 2,
+  "box": [
+   616,
+   384,
+   639,
+   478
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 298,
+  "split": "test",
+  "scene": "scene_d1207_067",
+  "file": "wrist_f0978_p0_b110.jpg",
+  "j": 2,
+  "cls": 2,
+  "box": [
+   0,
+   285,
+   44,
+   478
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 299,
+  "split": "test",
+  "scene": "scene_d1207_067",
+  "file": "wrist_f0979_p0_b130.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   0,
+   183,
+   329,
+   477
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 300,
+  "split": "test",
+  "scene": "scene_d1207_067",
+  "file": "wrist_f0979_p0_b130.jpg",
+  "j": 1,
+  "cls": 2,
+  "box": [
+   500,
+   0,
+   639,
+   214
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 301,
+  "split": "test",
+  "scene": "scene_d1207_067",
+  "file": "wrist_f0980_p0_b150.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   282,
+   188,
+   638,
+   452
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 302,
+  "split": "test",
+  "scene": "scene_d1207_067",
+  "file": "wrist_f0981_p1_b150.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   250,
+   0,
+   638,
+   222
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 303,
+  "split": "test",
+  "scene": "scene_d1207_067",
+  "file": "wrist_f0982_p1_b130.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   0,
+   0,
+   293,
+   301
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 304,
+  "split": "test",
+  "scene": "scene_d1207_067",
+  "file": "wrist_f0984_p1_b090.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   341,
+   0,
+   638,
+   272
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 305,
+  "split": "test",
+  "scene": "scene_d1207_067",
+  "file": "wrist_f0985_p1_b070.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   0,
+   0,
+   244,
+   297
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 306,
+  "split": "test",
+  "scene": "scene_d1207_067",
+  "file": "wrist_f0986_p1_b050.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   240,
+   0,
+   543,
+   44
+  ],
+  "obj": "bottle"
+ },
+ {
+  "id": 307,
+  "split": "test",
+  "scene": "scene_d1207_067",
+  "file": "wrist_f0987_p1_b030.jpg",
+  "j": 0,
+  "cls": 2,
+  "box": [
+   0,
+   0,
+   162,
+   107
+  ],
+  "obj": "bottle"
+ }
+]
