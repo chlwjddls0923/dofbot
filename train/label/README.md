@@ -23,6 +23,12 @@ raw_vN ─▶ tag (val/test 물건 이름) ─▶ obj_eval (물건별 점수)
 | `apply.py` | 검수에서 고른 후보만 새 raw 폴더에 반영 | labeling |
 | `tag.py` | val/test 박스에 물건 이름(ball, carton, chocopie, snack, bag, bottle) | labeling |
 | `obj_eval.py` | 물건별 찾음·종류 틀림·못 찾음, 헛검출 | train |
+| `compare_rule_yolo.py` | auto_grasp 규칙 방식 vs YOLO (가짜 검출·놓침·고른 물체) | train |
+| `offline_plan.py` | 로봇 없이 auto_grasp 잡기 계획 시험 (규칙 vs `--model`) | train |
+| `manual_to_yolo.py` | X-AnyLabeling 수작업 다각형 json → YOLO seg 데이터셋 (기존 split 유지) | 아무거나 |
+| `exp_seg_m200.sh` | 수작업 200장으로 yolo11n-seg 학습 (COCO 시작 vs seg v1 시작) | train |
+| `prelabel_seg.py` | seg 모델로 예비 다각형 라벨 (X-AnyLabeling json) + 검수 순서표 `review.csv` | train |
+| `stress_eval.py` | 조명·색온도·흐림·잡음·그림자로 바꾼 사진에서 점수 하락 | train |
 
 ## 환경
 
@@ -68,3 +74,9 @@ python apply.py --raw raw_v1b --out raw_v2 --cands mine_v1/cands.json --accept <
 | `review.md` | 교차 모델 후보 검수에서 받아들인 번호 |
 | `tags_v4.json` | val/test 박스의 물건 이름 (물건별 검증용) |
 | `results_v4.md` | 학습 설정 비교와 최종 test 점수, 모델 위치 |
+| `compare_v1.md` | 규칙 방식 vs YOLO (손목 사진 test) |
+| `offline_plan_v1.md` | auto_grasp 잡기 계획 로봇 없이 시험 |
+| `manual_1211_review.md` | 12/11 수작업 다각형 200장 검토, seg 데이터셋 split 근거 |
+| `split_m200.json` | 수작업 200장의 train/val/test (사진마다 근거) |
+| `stress_v4_n150.md` | 스트레스 시험 기준선: 노란 조명에 매우 약함 |
+| `train_design_v5.md` | 다양한 환경을 위한 학습 설계 (증강·촬영·검증·실험 순서) |
