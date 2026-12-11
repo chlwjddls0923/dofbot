@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# exp_seg_v5.sh — 수작업 199장 + 검수한 예비 라벨 839장(dataset_seg_v5a)으로 yolo11n-seg 학습
+#   cd train && setsid nohup bash label/exp_seg_v5.sh > logs/exp_seg_v5.out 2>&1 &
+# 실험 순서는 records/train_design_v5.md:
+#   v5a_base : 기준선. m200 과 같은 설정, 데이터만 늘림. m200_ft 에서 시작
+#              (m200_ft 는 train 장면만 학습한 모델이라 val/test 누수 없음)
+#   (다음 단계 A, +copy_paste, +albumentations 는 기준선 결과를 본 뒤 추가)
+# 고르는 기준은 val 의 mask mAP50-95. test 는 마지막에 한 번만
+# 참고: albumentations 2.0.8 이 설치된 뒤라 ultralytics 기본 Blur/MedianBlur/ToGray/CLAHE(p=0.01)가 켜져 있음
+set -uo pipefail
+source "$(dirname "$0")/../env.sh"
+DS=$ROOT/dataset_seg_v5a
+BASE="imgsz=640 batch=16 workers=8 cache=ram device=0 seed=0 hsv_h=0.015 hsv_s=0.5 hsv_v=0.4 degrees=10 translate=0.1 scale=0.3 fliplr=0.5 flipud=0.0 mosaic=1.0 close_mosaic=10"
+
+run() {   # 이름 시작모델 epochs patience [추가설정]
+  local name=$1 model=$2 ep=$3 pat=$4 extra=${5:-}
+  [ -f "$ROOT/runs/$name/weights/best.pt" ] && { echo "건너뜀: $name (이미 있음)"; return; }
+  echo "=== $name  $(date)"
+  yolo segment train model=$model data="$DS/data.yaml" epochs=$ep patience=$pat $BASE $extra \
+       project="$ROOT/runs" name=$name exist_ok=True > "logs/$name.log" 2>&1
+  yolo segment val model="$ROOT/runs/$name/weights/best.pt" data="$DS/data.yaml" split=val imgsz=640 batch=16 \
+       project="$ROOT/runs/eval" name=${name}_val exist_ok=True 2>&1 | grep -E "all|paper|vinyl|plastic" | tail -4
+}
+
+run v5a_base "$ROOT/runs/m200_ft/weights/best.pt" 150 50
+echo "=== 끝 $(date)"

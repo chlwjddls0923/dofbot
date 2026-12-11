@@ -27,6 +27,7 @@ raw_vN ─▶ tag (val/test 물건 이름) ─▶ obj_eval (물건별 점수)
 | `offline_plan.py` | 로봇 없이 auto_grasp 잡기 계획 시험 (규칙 vs `--model`) | train |
 | `manual_to_yolo.py` | X-AnyLabeling 수작업 다각형 json → YOLO seg 데이터셋 (기존 split 유지) | 아무거나 |
 | `exp_seg_m200.sh` | 수작업 200장으로 yolo11n-seg 학습 (COCO 시작 vs seg v1 시작) | train |
+| `exp_seg_v5.sh` | v5 학습: 수작업 199 + 검수 예비 라벨 839 (`dataset_seg_v5a`), 기준선 `v5a_base` | train |
 | `prelabel_seg.py` | seg 모델로 예비 다각형 라벨 (X-AnyLabeling json) + 검수 순서표 `review.csv` | train |
 | `prelabel_geomcheck.py` | 예비 라벨 숫자 검사: 가는 선·모서리 조각·색지 색·겹침 → csv | train |
 | `prelabel_fix.py` | 검사 결과를 예비 라벨에 적용(제외·삭제·합치기·가는 선 제거), 새 폴더로 출력 | train |
