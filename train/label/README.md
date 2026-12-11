@@ -28,6 +28,8 @@ raw_vN ─▶ tag (val/test 물건 이름) ─▶ obj_eval (물건별 점수)
 | `manual_to_yolo.py` | X-AnyLabeling 수작업 다각형 json → YOLO seg 데이터셋 (기존 split 유지) | 아무거나 |
 | `exp_seg_m200.sh` | 수작업 200장으로 yolo11n-seg 학습 (COCO 시작 vs seg v1 시작) | train |
 | `prelabel_seg.py` | seg 모델로 예비 다각형 라벨 (X-AnyLabeling json) + 검수 순서표 `review.csv` | train |
+| `prelabel_geomcheck.py` | 예비 라벨 숫자 검사: 가는 선·모서리 조각·색지 색·겹침 → csv | train |
+| `prelabel_boxedge.py` | 예비 라벨에서 박스 경계에 잘린 직선 변(번짐) 찾기 | train |
 | `stress_eval.py` | 조명·색온도·흐림·잡음·그림자로 바꾼 사진에서 점수 하락 | train |
 
 ## 환경
@@ -81,3 +83,4 @@ python apply.py --raw raw_v1b --out raw_v2 --cands mine_v1/cands.json --accept <
 | `stress_v4_n150.md` | 스트레스 시험 기준선: 노란 조명에 매우 약함 |
 | `train_design_v5.md` | 다양한 환경을 위한 학습 설계 (증강·촬영·검증·실험 순서) |
 | `results_seg_m200.md` | 수작업 200장 seg 학습 (m200_ft 선택), 879장 예비 라벨과 검수 표시 |
+| `prelabel_m200ft_check.md` (+`.csv`) | 예비 라벨 879장 전수 검사: 정상 774, 고칠 것 83, 반복 오류 7종 |
