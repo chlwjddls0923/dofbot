@@ -23,4 +23,7 @@ run() {   # 이름 시작모델 epochs patience [추가설정]
 }
 
 run v5a_base "$ROOT/runs/m200_ft/weights/best.pt" 150 50
+# 150 epoch 에서 best 가 126 epoch, 박스 점수는 끝까지 오름 → 이어서 더 학습.
+# 처음부터 다시 높은 학습률로 시작하면 흔들리므로 auto(AdamW 0.00143)의 약 1/3 로 낮춤
+run v5a_ext "$ROOT/runs/v5a_base/weights/best.pt" 150 50 "optimizer=AdamW lr0=0.0005 warmup_epochs=1"
 echo "=== 끝 $(date)"
