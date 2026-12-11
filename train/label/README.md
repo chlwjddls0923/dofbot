@@ -25,12 +25,13 @@ raw_vN ─▶ tag (val/test 물건 이름) ─▶ obj_eval (물건별 점수)
 | `obj_eval.py` | 물건별 찾음·종류 틀림·못 찾음, 헛검출 | train |
 | `compare_rule_yolo.py` | auto_grasp 규칙 방식 vs YOLO (가짜 검출·놓침·고른 물체) | train |
 | `offline_plan.py` | 로봇 없이 auto_grasp 잡기 계획 시험 (규칙 vs `--model`) | train |
-| `manual_to_yolo.py` | X-AnyLabeling 수작업 다각형 json → YOLO seg 데이터셋 (기존 split 유지) | 아무거나 |
+| `manual_to_yolo.py` | X-AnyLabeling 수작업 다각형 json → YOLO seg 데이터셋 (기존 split 유지, 12/11 사진은 바퀴·영상은 영상 단위 묶음, `--test-groups`) | 아무거나 |
 | `exp_seg_m200.sh` | 수작업 200장으로 yolo11n-seg 학습 (COCO 시작 vs seg v1 시작) | train |
-| `exp_seg_v5.sh` | v5 학습: 수작업 199 + 검수 예비 라벨 839 (`dataset_seg_v5a`), 기준선 `v5a_base` | train |
+| `exp_seg_v5.sh` | v5 학습: 수작업 199 + 검수 예비 라벨 839 (`dataset_seg_v5a`), 기준선 `v5a_base` / 12/11 새 데이터 596장 더한 `dataset_seg_v5b` 로 `v5b_base` | train |
 | `prelabel_seg.py` | seg 모델로 예비 다각형 라벨 (X-AnyLabeling json) + 검수 순서표 `review.csv` | train |
 | `prelabel_geomcheck.py` | 예비 라벨 숫자 검사: 가는 선·모서리 조각·색지 색·겹침 → csv | train |
-| `prelabel_fix.py` | 검사 결과를 예비 라벨에 적용(제외·삭제·합치기·가는 선 제거), 새 폴더로 출력 | train |
+| `prelabel_fix.py` | 검사 결과를 예비 라벨에 적용(제외·삭제·합치기·종류 바꾸기·가는 선 제거), 새 폴더로 출력. `--fixes` 로 목록 json 지정 | train |
+| `frames_from_video.py` | 손목 카메라 녹화 영상 → 학습용 프레임 (간격·차이 기준으로 비슷한 장면 빼기, 프레임별 자세 csv) | train |
 | `prelabel_boxedge.py` | 예비 라벨에서 박스 경계에 잘린 직선 변(번짐) 찾기 | train |
 | `stress_eval.py` | 조명·색온도·흐림·잡음·그림자로 바꾼 사진에서 점수 하락 | train |
 
@@ -89,3 +90,4 @@ python apply.py --raw raw_v1b --out raw_v2 --cands mine_v1/cands.json --accept <
 | `new_session_20261211_182349_check.md` | 추가 촬영 196장 확인: 피크닉 주스팩(잘못 넣음), 흰 컵, 비닐 없음, v5a_ext 결과 |
 | `capture_plan_v5b.md` | 추가 촬영 목록(우선순위·양)과 근거: v5a_base 조명·흔들림 테스트(`stress_v5a_base.csv`) |
 | `video_session_20261211_192519_check.md` | 손목 카메라 영상 20개(12,123프레임) 확인: 6종 모두 있음, 조명 변화 없음, 계획 대비 빠진 항목 |
+| `v5b_new_data_review.md` (+`fix_v5b_new.json`, `fix_v5b_new_log.csv`) | 12/11 사진·영상 841장 검수: 596장 사용(피크닉·엉킨 마스크 제외), 컵 오분류 31장 수정, `dataset_seg_v5b` 구성, `v5b_base` 학습 |

@@ -9,6 +9,9 @@ split 정하는 법 (test 장면 사진이 학습에 들어가지 않게):
   dataset__session_<날짜>_<시각>__<번호>   → raw_v4 에서 같은 프레임의 장면 → split_v1.json 의 train/val/test
   dataset__..._removed__<번호>            → 예전 정리에서 빠진 사진. 번호가 가장 가까운 프레임의 장면을 따름
   results__wrist_task__run_X__... 등       → 실행(run) 단위로 묶어서, --val-groups 에 있으면 val, 아니면 train
+  s1211b__<번호>                           → 12/11 사진 세션. 14장이 한 바퀴 → 바퀴 묶음 s1211b_rNN
+  v1211__<영상>_f<프레임>                   → 12/11 녹화 영상. 영상 묶음 v1211_vNNN
+  --test-groups 에 있는 묶음은 test
   _old_*, checked 가 true 가 아닌 파일      → 뺌
 사각형(rectangle)은 4점 다각형으로 바꿈.
 """
@@ -33,11 +36,17 @@ def scene_index(raw):
 
 def group_of(name):
     """results / scans 사진의 묶음 이름 (같은 실행에서 나온 사진은 같은 묶음)."""
+    m = re.match(r's1211b__0*(\d+)$', name)
+    if m:
+        return f's1211b_r{(int(m.group(1)) - 1) // 14 + 1:02d}'
+    m = re.match(r'v1211__(\d{3})_f\d+$', name)
+    if m:
+        return f'v1211_v{m.group(1)}'
     m = re.search(r'(run_\d{8}_\d{6}|ep_\d{8}_\d{6}|scan_\d{8}_\d{6})', name)
     return m.group(1) if m else name.split('__')[0] + '_misc'
 
 
-def split_of(name, idx, where, val_groups):
+def split_of(name, idx, where, val_groups, test_groups=()):
     """→ (split, 근거)"""
     m = re.match(r'dataset__session_(\d{8})_\d+__(_removed__)?0*(\d+)$', name)
     if m:
@@ -48,7 +57,7 @@ def split_of(name, idx, where, val_groups):
             sc = idx[near]
         return where.get(sc, 'train'), sc
     g = group_of(name)
-    return ('val' if g in val_groups else 'train'), g
+    return ('test' if g in test_groups else 'val' if g in val_groups else 'train'), g
 
 
 def polygon(shape):
@@ -65,12 +74,14 @@ def main():
     ap.add_argument('--raw', required=True)
     ap.add_argument('--split', required=True)
     ap.add_argument('--val-groups', default='', help='val 로 보낼 실행 묶음 (쉼표)')
+    ap.add_argument('--test-groups', default='', help='test 로 보낼 묶음 (쉼표)')
     ap.add_argument('--out', required=True)
     a = ap.parse_args()
     sp = json.load(open(a.split))
     where = {s: k for k in ('val', 'test') for s in sp[k]}
     idx = scene_index(a.raw)
     val_groups = set(filter(None, a.val_groups.split(',')))
+    test_groups = set(filter(None, a.test_groups.split(',')))
     if os.path.exists(a.out):
         raise SystemExit(f'이미 있음: {a.out} (다른 이름으로)')
     for s in ('train', 'val', 'test'):
@@ -83,7 +94,7 @@ def main():
         if name.startswith('_old_') or d.get('checked') is not True:
             skipped.append(name)
             continue
-        s, why = split_of(name, idx, where, val_groups)
+        s, why = split_of(name, idx, where, val_groups, test_groups)
         W, H = d['imageWidth'], d['imageHeight']
         lines = []
         for sh in d['shapes']:
@@ -99,7 +110,7 @@ def main():
     with open(os.path.join(a.out, 'data.yaml'), 'w') as f:
         f.write(f"path: {os.path.abspath(a.out)}\ntrain: train/images\nval: val/images\ntest: test/images\n"
                 f"names:\n" + ''.join(f'  {i}: {n}\n' for i, n in enumerate(NAMES)))
-    json.dump({'items': inv, 'skipped': skipped, 'val_groups': sorted(val_groups)},
+    json.dump({'items': inv, 'skipped': skipped, 'val_groups': sorted(val_groups), 'test_groups': sorted(test_groups)},
               open(os.path.join(a.out, 'split.json'), 'w'), ensure_ascii=False, indent=1)
     for s in ('train', 'val', 'test'):
         print(f"{s}: 사진 {cnt[(s, 'img')]}, " + ', '.join(f'{n} {cnt[(s, n)]}' for n in NAMES))

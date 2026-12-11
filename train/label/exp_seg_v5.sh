@@ -26,4 +26,18 @@ run v5a_base "$ROOT/runs/m200_ft/weights/best.pt" 150 50
 # 150 epoch 에서 best 가 126 epoch, 박스 점수는 끝까지 오름 → 이어서 더 학습.
 # 처음부터 다시 높은 학습률로 시작하면 흔들리므로 auto(AdamW 0.00143)의 약 1/3 로 낮춤
 run v5a_ext "$ROOT/runs/v5a_base/weights/best.pt" 150 50 "optimizer=AdamW lr0=0.0005 warmup_epochs=1"
+# v5a_ext 는 이득 없음 → v5a_base 를 이어서 씀
+
+# v5b: 12/11 사진 세션(피크닉 뺀 143장) + 녹화 영상 프레임(453장) 추가. 검수 records/fix_v5b_new.json
+#   dataset_seg_v5b = v5a 1038장(같은 split) + 596장. val 에 사진 12바퀴·영상 005·015, test 에 14바퀴·영상 010·020
+DS=$ROOT/dataset_seg_v5b
+run v5b_base "$ROOT/runs/v5a_base/weights/best.pt" 150 50
+# 비교: 두 모델을 옛 val(v5a) 과 새 val(v5b) 에서 모두 잼
+for m in v5a_base v5b_base; do
+  for d in v5a v5b; do
+    echo "--- $m on dataset_seg_${d} val"
+    yolo segment val model="$ROOT/runs/$m/weights/best.pt" data="$ROOT/dataset_seg_${d}/data.yaml" split=val imgsz=640 batch=16 \
+         project="$ROOT/runs/eval" name=${m}_on_${d}_val exist_ok=True 2>&1 | grep -E "all|paper|vinyl|plastic" | tail -4
+  done
+done
 echo "=== 끝 $(date)"

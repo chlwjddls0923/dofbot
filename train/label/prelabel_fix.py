@@ -6,10 +6,14 @@ Non-destructive: reads --src, writes a new --out folder.
   delete  : drop shape indices (1-based, as in the review sheets)
   merge   : union of shape masks -> one polygon with the given label
   despike : remove thin protrusions (open -> largest blob -> restore near-body pixels)
+  relabel : change the class of shape indices ({no: {idx: label}})
   pending : copied, but marked for manual fix (description + todo.csv); manual_to_yolo skips them
 All other images: checked=True so manual_to_yolo.py picks them up.
+Shape indices always refer to the original pre-label (relabel -> merge/delete -> despike).
 
 usage: python prelabel_fix.py --src prelabel_m200ft --index index.csv --out prelabel_m200ft_fixed
+       python prelabel_fix.py --src v5b_new_pre --index v5b_new_sheets/index.csv --out v5b_new_fixed \
+           --fixes records/fix_v5b_new.json      (lists from a json instead of the ones below)
 """
 import argparse, csv, json, os, shutil
 import numpy as np, cv2
@@ -22,6 +26,7 @@ DELETE = {8: [2, 3, 4], 13: [2, 3, 4], 14: [2, 3], 16: [2, 3], 24: [2], 25: [1, 
           248: [1]}
 MERGE = {7: ([1, 2, 3], 'paper'), 17: ([2, 3], 'vinyl'), 29: ([1, 2], 'paper'),
          30: ([2, 3], 'vinyl'), 64: ([1, 2], 'paper'), 115: ([1, 2], 'vinyl')}
+RELABEL = {}
 DESPIKE = [154, 206, 212, 218, 268, 289, 294, 347, 350, 383, 442, 514]
 PENDING = {23: '비닐 3~4개 합치기 + 아래 직선', 41: '비닐 위쪽 상자 모양 직선',
            125: '종이에 빨간 색지와 선 포함', 212: '빨간 색지 모서리까지 번짐',
@@ -62,7 +67,16 @@ def main():
     ap.add_argument('--src', required=True)
     ap.add_argument('--index', required=True)
     ap.add_argument('--out', required=True)
+    ap.add_argument('--fixes', help='json: exclude, clear, delete, merge, relabel, despike, pending')
     a = ap.parse_args()
+    global EXCLUDE, CLEAR, DELETE, MERGE, RELABEL, DESPIKE, PENDING
+    if a.fixes:
+        F = json.load(open(a.fixes, encoding='utf-8'))
+        EXCLUDE, CLEAR, DESPIKE = F['exclude'], F['clear'], F['despike']
+        DELETE = {int(k): v for k, v in F['delete'].items()}
+        MERGE = {int(k): tuple(v) for k, v in F['merge'].items()}
+        RELABEL = {int(k): {int(i): l for i, l in v.items()} for k, v in F['relabel'].items()}
+        PENDING = {int(k): v for k, v in F['pending'].items()}
     idx = {int(r['no']): r['file'] for r in csv.DictReader(open(a.index, encoding='utf-8-sig'))}
     os.makedirs(a.out, exist_ok=True)
     log, todo = [], []
@@ -77,6 +91,11 @@ def main():
         if no in CLEAR:
             did.append(f'clear {len(S)}')
             S = []
+        if no in RELABEL:
+            for k, lab in RELABEL[no].items():
+                did.append(f"relabel {k}:{S[k - 1]['label']}->{lab}")
+                S[k - 1] = dict(S[k - 1], label=lab)
+        drop, add = set(DELETE.get(no, [])), []
         if no in MERGE:
             ks, lab = MERGE[no]
             m = np.zeros((H, W), np.uint8)
@@ -84,12 +103,14 @@ def main():
                 m |= mask_of(S[k - 1]['points'], H, W)
             new = dict(S[ks[0] - 1], label=lab, points=poly_of(m), shape_type='polygon')
             new['score'] = max(S[k - 1].get('score') or 0 for k in ks)
-            S = [s for i, s in enumerate(S, 1) if i not in ks] + [new]
+            drop |= set(ks)
+            add.append(new)
             did.append(f'merge {ks}->{lab}')
         if no in DELETE:
             gone = [(k, S[k - 1]['label'], round(S[k - 1].get('score') or 0, 2)) for k in DELETE[no]]
-            S = [s for i, s in enumerate(S, 1) if i not in DELETE[no]]
             did.append(f'delete {gone}')
+        if drop:
+            S = [s for i, s in enumerate(S, 1) if i not in drop] + add
         if no in DESPIKE:
             for s in S:
                 m = mask_of(s['points'], H, W)
