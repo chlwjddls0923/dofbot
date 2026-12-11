@@ -86,3 +86,4 @@ python apply.py --raw raw_v1b --out raw_v2 --cands mine_v1/cands.json --accept <
 | `train_design_v5.md` | 다양한 환경을 위한 학습 설계 (증강·촬영·검증·실험 순서) |
 | `results_seg_m200.md` | 수작업 200장 seg 학습 (m200_ft 선택), 879장 예비 라벨과 검수 표시 |
 | `prelabel_m200ft_check.md` (+`.csv`) | 예비 라벨 879장 전수 검사: 정상 774, 고칠 것 83, 반복 오류 7종 |
+| `new_session_20261211_182349_check.md` | 추가 촬영 196장 확인: 새 물건 2종(피크닉 주스팩, 흰 컵), 비닐 없음, v5a_ext 결과 |
