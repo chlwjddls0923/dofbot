@@ -91,3 +91,4 @@ python apply.py --raw raw_v1b --out raw_v2 --cands mine_v1/cands.json --accept <
 | `capture_plan_v5b.md` | 추가 촬영 목록(우선순위·양)과 근거: v5a_base 조명·흔들림 테스트(`stress_v5a_base.csv`) |
 | `video_session_20261211_192519_check.md` | 손목 카메라 영상 20개(12,123프레임) 확인: 6종 모두 있음, 조명 변화 없음, 계획 대비 빠진 항목 |
 | `v5b_new_data_review.md` (+`fix_v5b_new.json`, `fix_v5b_new_log.csv`) | 12/11 사진·영상 841장 검수: 596장 사용(피크닉·엉킨 마스크 제외), 컵 오분류 31장 수정, `dataset_seg_v5b` 구성, `v5b_base` 학습 |
+| `results_seg_v5b.md` (+`v5b_vs_v5a_hard1/2.jpg`) | v5b_base 결과: val mAP는 v5a_base와 같음(편향 주의), 하얀 컵 오분류는 줄어 v5b_base 채택 |
