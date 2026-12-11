@@ -1,0 +1,5 @@
+{
+ "paper": {"base": 136.9, "r": 27.5, "color": "blue", "side": 5.0, "rot": 46.9, "drop_z": 4.0},
+ "vinyl": {"base": 42.9, "r": 27.5, "color": "green", "side": 5.0, "rot": -47.1, "drop_z": 4.0},
+ "plastic": {"base": 87.9, "r": 27.5, "color": "red", "side": 5.0, "rot": -2.1, "drop_z": 4.0}
+}

@@ -24,6 +24,7 @@
 """
 import argparse
 import json
+import math
 import os
 import time
 
@@ -48,6 +49,15 @@ class Unreachable(Exception):
     pass
 
 
+LATERAL_CM = 1.0      # 그리퍼 끝이 계산보다 항상 오른쪽으로 약 1cm 감 (12/11 색종이 3곳을 눈으로 맞출 때 모두 왼쪽 1~2cm 보정)
+                      # → 1번을 왼쪽(+)으로 이만큼 더 돌림. 각도로는 거리마다 다름 (27.5cm 2.1도, 15cm 3.8도)
+
+
+def lateral_deg(r):
+    """좌우 보정 LATERAL_CM 을 거리 r 에서의 1번 각도로."""
+    return math.degrees(LATERAL_CM / max(r, 5.0))
+
+
 def move(arm, base, r, z, wrist, grip, ms, a4=None):
     """a4를 주면 그리퍼 방향을 그 각도로 고정, 없으면 수직에 가장 가까운 각도."""
     if a4 is None:
@@ -57,7 +67,7 @@ def move(arm, base, r, z, wrist, grip, ms, a4=None):
         js = ik_fixed(r, z, a4)
     if js is None:
         raise Unreachable(f'닿을 수 없는 위치 r={r} z={z} a4={a4}')
-    cmd = arm.write6([base, *js, wrist, grip], ms)
+    cmd = arm.write6([base + lateral_deg(r), *js, wrist, grip], ms)
     time.sleep(ms / 1000 + 0.35)
     return cmd, arm.read6()
 

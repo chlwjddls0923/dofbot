@@ -18,6 +18,9 @@
 bins.json (로봇 기준 좌표, 실측해서 채우기. 없으면 아래 기본값 = 예시):
   {"paper": {"base": 150, "r": 25, "color": "blue", "side": 10, "rot": 0}, ...}   (board.py 도 같은 파일)
   base: 1번 각도 (30~150), r: 로봇 중심에서 색종이 중심까지 거리 (cm, 약 27cm까지 닿음)
+  drop_z (선택): 그리퍼를 여는 모델 높이 (cm). 있으면 잡은 높이로 계산하지 않고 이 값을 씀.
+         먼 곳(27cm)은 팔이 많이 처져 계산보다 낮게 내려감 → 실측으로 정함 (12/11: 모델 2에서 판에 닿음, 4가 판 위 약 1.5~2cm)
+  base 는 grasp.move 의 좌우 보정(LATERAL_CM) 전 값. 실제 명령 = base + lateral_deg(r)
 """
 import argparse
 import json
@@ -60,7 +63,7 @@ def drop_z(r, grip_z):
 
 def plan_place(res, b):
     """놓기 계획과 예상 시간(초)."""
-    zb = drop_z(b['r'], res['grip_z'])
+    zb = b['drop_z'] if 'drop_z' in b else drop_z(b['r'], res['grip_z'])   # 실측 놓는 높이가 있으면 그것
     carry = hover_z(b['r'])
     turn_ms = max(800, int(abs(b['base'] - res['base']) * BASE_MS_PER_DEG))
     steps = [turn_ms, 1200, 800, 600, 800]
@@ -91,7 +94,7 @@ def check(bins):
     for cls, b in bins.items():
         ok = 30 <= b['base'] <= 150
         try:
-            zs = [drop_z(b['r'], g) for g in (-3.0, -1.0, 2.0)]
+            zs = [b['drop_z']] * 3 if 'drop_z' in b else [drop_z(b['r'], g) for g in (-3.0, -1.0, 2.0)]
             p = plan_place({'base': 90, 'r': 15, 'grip_z': -3.0}, b)
             print(f"{cls:8} {b.get('color', ''):6} {b['base']:4} {b['r']:5} {p['carry_z']:9} "
                   f"{' / '.join(str(z) for z in zs):>28} {p['seconds']:5}s" + ('' if ok else '  ⚠️ 1번은 30~150만'))
