@@ -19,3 +19,5 @@ train/logs/
 *.pt
 sim/model/
 sim/out/
+# 촬영 데이터 묶음 (DGX /data/dofbot/labeling 에서 관리)
+dofbot_dataset_*.zip

@@ -8,6 +8,7 @@ Yahboom DofBot(라즈베리파이)으로 책상 위 물체를 잡는 방법을 �
 | `arm_ik.py` | 관절 각도 ↔ 그리퍼 끝 위치 계산 (FK / IK) |
 | `grasp.py` | 주어진 위치로 가서 수직으로 내려가며 닿음 확인 → 잡기 → 들어올리기 |
 | `auto_grasp.py` | 카메라로 물체를 찾아 위치·손목 각도·벌림을 정하고 `grasp.py`로 잡기 |
+| `run_wrist_task.py` | 손목 카메라만으로 과제 전체: 둘러보기(YOLO) → 잡기 → 종류별 수거 위치에 놓기 → 반복 |
 
 > 사진과 계산으로 확인한 내용입니다. 일부 값(그리퍼 벌림 폭 등)은 아직 로봇에서 실측하지 않았습니다.
 
@@ -205,6 +206,32 @@ python3 auto_grasp.py --image 사진.jpg --base 123 --out 표시.jpg   # 로봇 
 | 종이 상자 | 122 / 15.5 / 59 | 122 / 15 / 58 |
 
 잡았는지 확인: 그리퍼가 명령보다 4도 이상 덜 닫혔거나, 1번을 10도 돌려도 물체가 화면 같은 자리에 있으면 성공.
+
+### YOLO로 물체 고르기 (`--model`)
+
+```
+python3 auto_grasp.py --model train/ncnn_wrist_v4/480x640_ncnn_model --plan-only
+python3 auto_grasp.py --model train/ncnn_wrist_v4/480x640_ncnn_model --image 사진.jpg --base 90
+```
+
+규칙 방식(책상 색과 다른 곳)은 흰 책상 위 흰 종이·투명 비닐을 절반 넘게 놓치고 색 시트를 물체로 봅니다
+(`train/label/records/compare_v1.md`). `--model`을 주면 물체 고르기와 종류는 YOLO가 하고,
+손목 각도·폭은 **YOLO 상자 안에서만** 윤곽을 구합니다 (상자 안 규칙 → 안 되면 GrabCut → 안 되면 상자 자체, 색 시트는 뺌).
+`--model`이 없으면 예전과 같습니다. 잡혔는지 확인은 계속 규칙 방식입니다.
+로봇 없이 test 사진으로 시험한 결과: `train/label/records/offline_plan_v1.md`.
+
+### 과제 전체 (`run_wrist_task.py`, 상단 카메라 없이)
+
+```
+python3 run_wrist_task.py --model train/ncnn_wrist_v4/480x640_ncnn_model --plan-only   # 둘러보고 계획만
+python3 run_wrist_task.py --model train/ncnn_wrist_v4/480x640_ncnn_model --once        # 하나만 옮기기
+python3 run_wrist_task.py --model train/ncnn_wrist_v4/480x640_ncnn_model               # 전부 치우기
+```
+
+둘러보기 → 가장 가까운 물체 → 잡기 → 확인 → YOLO 종류의 수거 위치(`bins.json`, 없으면 `place.py` 기본값)에 놓기를 반복합니다.
+수거 위치 색종이 위(가장자리 밖 2cm까지)의 물체는 이미 놓은 것으로 보고, 같은 자리에서 2번 실패하거나
+잡을 수 없다고 나온 물체는 건너뜁니다. 두 번 연속 둘러봐도 잡을 물체가 없으면 끝.
+구겨진 종이가 그리퍼보다 넓게 재져서 건너뛰면 `--force-cls paper`로 눌러 잡기를 시도할 수 있습니다.
 
 ## 7. 한계
 

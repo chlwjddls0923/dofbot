@@ -19,6 +19,8 @@
   python3 auto_grasp.py --close-px 21      # 물체가 하나뿐이고 흰 물체가 조각나서 보일 때
   python3 auto_grasp.py --plan-only        # 찾고 계산만 하고 잡지 않음 (처음 시험할 때 추천)
   python3 auto_grasp.py --image a.jpg      # 로봇 없이: 관찰 자세에서 찍은 사진 한 장으로 계산만
+  python3 auto_grasp.py --model train/ncnn_wrist_v4/480x640_ncnn_model   # 물체 고르기를 YOLO로 (종류도 표시)
+  python3 auto_grasp.py --model ... --image a.jpg --base 90                # 로봇 없이 YOLO로 계산만
   python3 auto_grasp.py calib 13.0         # 거리 보정: 납작한 물체를 로봇 중심에서 13.0cm에 두고 실행
 결과: results/auto/ep_날짜시간/ (둘러본 사진, 목표 표시 사진, 확인 사진, result.json)
       results/auto_grasp_log.jsonl (시도마다 한 줄)
@@ -162,6 +164,127 @@ def detect_objects(img, thr=DET_THR):
     return objs
 
 
+# ---------- 물체 찾기 (YOLO, --model) ----------
+# 손목 사진 test에서 규칙 방식은 흰 종이·투명 비닐을 절반 넘게 놓치고 색 시트를 물체로 봄
+# (train/label/records/compare_v1.md). --model을 주면 물체 고르기는 YOLO, 각도·폭은 상자 안 윤곽으로.
+DETECTOR = None
+YOLO_CONF = 0.4
+SHAPE_MIN_COVER = 0.35       # 상자 안 윤곽이 상자 면적의 이보다 작으면 다른 방법(GrabCut → 상자 자체)
+
+
+class YoloDetector:
+    def __init__(self, path, conf=YOLO_CONF):
+        from ultralytics import YOLO
+        self.m = YOLO(path, task='detect')
+        self.conf = conf
+        # NCNN은 변환할 때 입력 크기가 고정됨 (train/export_ncnn.py: 480x640_ncnn_model)
+        self.imgsz = (480, 640) if 'ncnn' in path else 640
+        self.names = self.m.names
+
+    def __call__(self, img):
+        r = self.m.predict(img, imgsz=self.imgsz, conf=self.conf, verbose=False)[0]
+        return [(tuple(int(round(v)) for v in b), int(c), float(p)) for b, c, p in
+                zip(r.boxes.xyxy.cpu().numpy(), r.boxes.cls.cpu().numpy(), r.boxes.conf.cpu().numpy())]
+
+
+def sheet_mask(img):
+    """책상 위 색 시트: 채도 높고 무늬 없는 빨강/초록/파랑 면 (train/label/filter.py와 같은 규칙)."""
+    hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
+    h, s, v = cv2.split(hsv)
+    hue = (h < 8) | (h > 170) | ((h > 40) & (h < 90)) | ((h > 95) & (h < 135))
+    g = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY).astype(np.float32)
+    mu = cv2.blur(g, (15, 15))
+    sd = np.sqrt(np.maximum(cv2.blur(g * g, (15, 15)) - mu * mu, 0))
+    m = (hue & (s > 110) & (v > 40) & (sd < 9)).astype(np.uint8)
+    return cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((7, 7), np.uint8))
+
+
+def hull_from_mask(m, min_area):
+    pts = [c for c in cv2.findContours(m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)[0]
+           if cv2.contourArea(c) >= min_area]
+    return cv2.convexHull(np.vstack(pts)) if pts else None
+
+
+def box_shape(img, box, fg, sheet):
+    """YOLO 상자 안에서 물체 윤곽(볼록 껍질). 상자 밖(시트, 옆 물체)은 보지 않음.
+    ① 책상 색과 다른 곳 + 윤곽선 (detect_objects와 같은 규칙, 시트 제외)
+    ② 흰 책상 위 흰 종이·투명 비닐처럼 ①이 일부만 찾으면 GrabCut
+    ③ 그래도 안 되면 상자 자체 → (hull, 방법)"""
+    h, w = img.shape[:2]
+    x1, y1, x2, y2 = max(0, box[0]), max(0, box[1]), min(w, box[2]), min(h, box[3])
+    barea = max(1, (x2 - x1) * (y2 - y1))
+    inside = np.zeros((h, w), np.uint8)
+    inside[y1:y2, x1:x2] = 1
+    m = fg & inside & (1 - sheet)
+    hull = hull_from_mask(m, 0.03 * barea)
+    if hull is not None and cv2.contourArea(hull) >= SHAPE_MIN_COVER * barea:
+        return hull, 'rule'
+    # GrabCut: 상자 둘레 여백을 배경 예시로 씀. 속도 때문에 긴 변 160px로 줄여서
+    pad = 15
+    X1, Y1, X2, Y2 = max(0, x1 - pad), max(0, y1 - pad), min(w, x2 + pad), min(h, y2 + pad)
+    crop = img[Y1:Y2, X1:X2]
+    s = min(1.0, 160.0 / max(crop.shape[:2]))
+    small = cv2.resize(crop, None, fx=s, fy=s) if s < 1 else crop
+    rect = (int((x1 - X1) * s), int((y1 - Y1) * s), max(2, int((x2 - x1) * s)), max(2, int((y2 - y1) * s)))
+    if rect[0] > 0 or rect[1] > 0 or X2 > x2 or Y2 > y2:                  # 배경 예시가 있어야 GrabCut이 됨
+        gm = np.zeros(small.shape[:2], np.uint8)
+        try:
+            cv2.grabCut(small, gm, rect, np.zeros((1, 65)), np.zeros((1, 65)), 4, cv2.GC_INIT_WITH_RECT)
+            g = ((gm == cv2.GC_FGD) | (gm == cv2.GC_PR_FGD)).astype(np.uint8)
+            g = cv2.resize(g, (X2 - X1, Y2 - Y1), interpolation=cv2.INTER_NEAREST)
+            full = np.zeros((h, w), np.uint8)
+            full[Y1:Y2, X1:X2] = g
+            hull = hull_from_mask(full & inside & (1 - sheet), 0.03 * barea)
+            if hull is not None and cv2.contourArea(hull) >= SHAPE_MIN_COVER * barea:
+                return hull, 'grabcut'
+        except cv2.error:
+            pass
+    return np.array([[[x1, y1]], [[x2 - 1, y1]], [[x2 - 1, y2 - 1]], [[x1, y2 - 1]]], np.int32), 'box'
+
+
+def fg_mask(img, thr=DET_THR):
+    """detect_objects 앞부분과 같은 '책상과 다른 곳' 마스크 (구멍 메우기 전)."""
+    h, w = img.shape[:2]
+    blur = cv2.GaussianBlur(img, (7, 7), 0)
+    lab = cv2.cvtColor(blur, cv2.COLOR_BGR2LAB).astype(np.float32)
+    d = lab - np.median(lab[h // 3:].reshape(-1, 3), axis=0)
+    dist = np.sqrt((0.5 * d[..., 0]) ** 2 + d[..., 1] ** 2 + d[..., 2] ** 2)
+    m = (dist > thr).astype(np.uint8) | (cv2.Canny(cv2.cvtColor(blur, cv2.COLOR_BGR2GRAY), 50, 130) > 0).astype(np.uint8)
+    return cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((CLOSE_PX, CLOSE_PX), np.uint8))
+
+
+def detect_objects_yolo(img, det):
+    """YOLO 상자 → detect_objects와 같은 모양의 dict (+ cls, name, conf, box, shape)."""
+    h, w = img.shape[:2]
+    boxes = [d for d in det(img) if d[0][3] >= NEAR_Y]                    # 책상 밖 배경 제거 (규칙 방식과 같은 기준)
+    if not boxes:
+        return []
+    fg, sheet = fg_mask(img), sheet_mask(img)
+    objs = []
+    for (x1, y1, x2, y2), c, p in boxes:
+        hull, src = box_shape(img, (x1, y1, x2, y2), fg, sheet)
+        mask = np.zeros((h, w), np.uint8)
+        cv2.drawContours(mask, [hull], -1, 1, -1)
+        mo = cv2.moments(hull)
+        if mo['m00'] <= 0:
+            continue
+        objs.append({'hull': hull, 'mask': mask, 'area': float(cv2.contourArea(hull)),
+                     'bbox': (x1, y1, x2 - x1, y2 - y1), 'cx': mo['m10'] / mo['m00'], 'cy': mo['m01'] / mo['m00'],
+                     'bottom': y2, 'touches_bottom': y2 >= h - 2,
+                     'cls': c, 'name': det.names[c], 'conf': round(p, 2), 'box': (x1, y1, x2, y2), 'shape': src})
+    return objs
+
+
+def find_objects(img):
+    """--model을 주면 YOLO, 아니면 규칙 방식."""
+    return detect_objects_yolo(img, DETECTOR) if DETECTOR is not None else detect_objects(img)
+
+
+def describe(o):
+    s = f"물체 중심 ({o['cx']:.0f},{o['cy']:.0f}) 아래끝 y={o['bottom']}"
+    return s + (f" {o['name']} {o['conf']:.2f} (윤곽: {o['shape']})" if 'name' in o else '')
+
+
 def nearest(objs):
     """로봇에 가장 가까운(화면 아래쪽) 물체."""
     return max(objs, key=lambda o: (o['bottom'], o['area'])) if objs else None
@@ -288,7 +411,8 @@ def plan_grasp(obj, base, table, h_hint=0.0, force=False, others=()):
             'clear_cm': [round(c, 1) if c != float('inf') else None for c in cl],
             'close': close, 'width_cm': round(width, 1),
             'long_deg': round(la), 'short_deg': round(sa), 'grip_deg': round(grip_deg), 'ratio': round(ratio, 2), 'point': (round(px), round(py)),
-            'h_hint': h_hint, 'skip': skip, 'notes': notes}
+            'h_hint': h_hint, 'skip': skip, 'notes': notes,
+            'cls': obj.get('name'), 'conf': obj.get('conf'), 'shape': obj.get('shape', 'rule')}
 
 
 def choose_plan(objs, base, table, h_hint=0.0, force=False):
@@ -310,6 +434,11 @@ def choose_plan(objs, base, table, h_hint=0.0, force=False):
 def draw_plan(img, obj, plan):
     vis = img.copy()
     if obj is not None:
+        if 'box' in obj:
+            x1, y1, x2, y2 = obj['box']
+            cv2.rectangle(vis, (x1, y1), (x2, y2), (0, 200, 255), 2)
+            cv2.putText(vis, f"{obj['name']} {obj['conf']:.2f} [{obj['shape']}]", (x1 + 3, max(y1 - 6, 64)),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 200, 255), 2)
         cv2.drawContours(vis, [obj['hull']], -1, (0, 255, 0), 2)
         box = cv2.boxPoints(cv2.minAreaRect(obj['hull'])).astype(int)
         cv2.drawContours(vis, [box], -1, (255, 200, 0), 1)
@@ -382,14 +511,17 @@ def clamp_base(b):
     return int(max(BASE_RANGE[0], min(BASE_RANGE[1], round(b))))
 
 
-def find_and_center(robot, ep, bases, try_no):
-    """둘러보며 가장 가까운 물체를 찾고 화면 가운데로 맞춤 → (base, 물체, 사진)."""
+def find_and_center(robot, ep, bases, try_no, keep=None):
+    """둘러보며 가장 가까운 물체를 찾고 화면 가운데로 맞춤 → (base, 물체, 사진).
+    keep(물체, 1번 각도) → False면 그 물체는 무시 (run_wrist_task: 이미 수거 위치에 놓은 물체)."""
+    def objects_at(img, b):
+        return [o for o in find_objects(img) if keep is None or keep(o, b)]
     best = None
     for i, b in enumerate(bases):
         img = robot.look(b, 1500 if i == 0 else None)
         ep.save(f'try{try_no}_scan_b{b:03d}.jpg', img)
-        o = nearest(detect_objects(img))
-        print(f'  1번 {b:3d}: ' + ('물체 없음' if o is None else f"물체 중심 ({o['cx']:.0f},{o['cy']:.0f}) 아래끝 y={o['bottom']}"))
+        o = nearest(objects_at(img, b))
+        print(f'  1번 {b:3d}: ' + ('물체 없음' if o is None else describe(o)))
         if o is not None and (best is None or o['bottom'] > best[1]['bottom']):
             best = (b, o, img)
     if best is None:
@@ -404,7 +536,7 @@ def find_and_center(robot, ep, bases, try_no):
             break
         expect = o['cx'] + (nb - b) * PX_PER_DEG
         img = robot.look(nb)
-        objs = detect_objects(img)
+        objs = objects_at(img, nb)
         if not objs:
             print('  가운데로 맞추다가 물체를 놓침')
             return None
@@ -468,9 +600,9 @@ def run(args):
                 outcome = 'not_found'
                 break
             base, obj, img = found
-            obj, plan = choose_plan(detect_objects(img), base, table, h_hint, args.force)
+            obj, plan = choose_plan(find_objects(img), base, table, h_hint, args.force)
             ep.save(f'try{t}_target.jpg', draw_plan(img, obj, plan))
-            print(f"  계획: 1번 {plan['base']}, 거리 {plan['r']}cm, 손목 {plan['wrist']}, "
+            print(f"  계획: {plan['cls'] or ''} 1번 {plan['base']}, 거리 {plan['r']}cm, 손목 {plan['wrist']}, "
                   f"벌림 {plan['open']}(약 {plan['gap_cm']}cm), 닫기 {plan['close']} "
                   f"(폭 약 {plan['width_cm']}cm, 옆 여유 {plan['clear_cm']}cm, 긴변 {plan['long_deg']}도)")
             for n in plan['notes']:
@@ -523,10 +655,10 @@ def run_image(args):
     img = cv2.imdecode(np.fromfile(args.image, np.uint8), cv2.IMREAD_COLOR)
     if img is None:
         raise SystemExit(f'사진을 열 수 없음: {args.image}')
-    objs = detect_objects(img)
+    objs = find_objects(img)
     base = args.base if args.base is not None else 90
     o, plan = choose_plan(objs, base, load_table(), 0.0, args.force)
-    print(f'물체 {len(objs)}개' + ('' if o is None else f", 고른 물체 중심 ({o['cx']:.0f},{o['cy']:.0f})"))
+    print(f'물체 {len(objs)}개' + ('' if o is None else f", 고른 물체 {describe(o)}"))
     if plan:
         print(json.dumps(plan, ensure_ascii=False))
     out = args.out or os.path.join(HERE, 'results', 'auto_plan.jpg')
@@ -542,7 +674,7 @@ def run_calib(args):
     try:
         base = clamp_base(args.base if args.base is not None else 90)
         img = robot.look(base, 1500)
-        o = nearest(detect_objects(img))
+        o = nearest(find_objects(img))
         if o is None:
             raise SystemExit('물체를 찾지 못함. 화면 가운데 아래쪽에 납작한 물체를 두고 다시 실행')
         y = BOTTOM_PICK_Y if o['touches_bottom'] else o['cy']
@@ -572,9 +704,14 @@ def main():
     ap.add_argument('--close-px', type=int, help=f'윤곽 잇기 크기 (기본 {CLOSE_PX}). 물체가 하나뿐이고 흰 물체가 갈라지면 21')
     ap.add_argument('--image', help='로봇 없이 이 사진으로 계산만')
     ap.add_argument('--out', help='--image 결과 사진 경로')
+    ap.add_argument('--model', help='YOLO 모델 (예: train/ncnn_wrist_v4/480x640_ncnn_model 또는 .pt). '
+                                    '주면 물체 고르기는 YOLO, 각도·폭은 상자 안 윤곽. 안 주면 규칙 방식')
+    ap.add_argument('--conf', type=float, default=YOLO_CONF, help=f'YOLO 확신 기준 (기본 {YOLO_CONF})')
     args = ap.parse_args()
     if args.close_px:
         globals()['CLOSE_PX'] = args.close_px   # detect_objects가 읽는 모듈 값 교체
+    if args.model:
+        globals()['DETECTOR'] = YoloDetector(args.model, args.conf)
     if args.image:
         run_image(args)
     elif args.cmd == 'calib':
