@@ -80,3 +80,4 @@ python apply.py --raw raw_v1b --out raw_v2 --cands mine_v1/cands.json --accept <
 | `split_m200.json` | 수작업 200장의 train/val/test (사진마다 근거) |
 | `stress_v4_n150.md` | 스트레스 시험 기준선: 노란 조명에 매우 약함 |
 | `train_design_v5.md` | 다양한 환경을 위한 학습 설계 (증강·촬영·검증·실험 순서) |
+| `results_seg_m200.md` | 수작업 200장 seg 학습 (m200_ft 선택), 879장 예비 라벨과 검수 표시 |
