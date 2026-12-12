@@ -13,6 +13,8 @@
 물건마다 결과: ok(맞는 시트) / wrong:<행동>(다른 시트로, 초코파이는 잡으러 감) / miss(못 찾음)
   초코파이는 skip 이나 miss 가 맞은 것(잡으러 가지 않음)으로 셈
 짝 없는 예측 중 skip 이 아닌 것 = 헛것을 잡으러 감 (extra)
+맨 아래 두 표: 테스크 1 기준(잡을 6종만, other → vinyl), 보이는 크기로 나눠서(화면의 2% 이상 / 미만 조각)
+출력 csv: edge = 마스크가 화면 끝에 닿음, area = 보이는 넓이(화면의 %)
 """
 import argparse, csv, collections, os
 import cv2, numpy as np
@@ -43,6 +45,7 @@ def main():
     ap.add_argument('--objects', required=True); ap.add_argument('--ds', required=True)
     ap.add_argument('--split', default='val'); ap.add_argument('--conf', type=float, default=0.4)
     ap.add_argument('--iou', type=float, default=0.5)
+    ap.add_argument('--small', type=float, default=2.0, help='보이는 넓이가 화면의 이 %% 미만이면 작은 조각으로 따로 셈')
     ap.add_argument('--model', action='append', required=True); ap.add_argument('--out')
     ap.add_argument('--perturb', help='stress_eval.py 의 변형 이름 (1차: dark, warm, blur ... / 2차: warm2, glare, lowlight ...). 쉼표로 여러 개면 변형마다 따로 평가')
     ap.add_argument('--prefix', help='이 이름으로 시작하는 사진만, 쉼표로 여러 개 (예: v1212b = 평가 환경 접은 비닐, s1212k = 평가 환경 새우깡)')
@@ -72,6 +75,9 @@ def main():
             for n, r in zip(B, P):
                 h, w = r.orig_shape
                 G = gt_masks(a.ds, a.split, n, objs, h, w)
+                # 화면 끝에 걸린 물건 표시 (마스크가 테두리 2px 안에 닿음): 잘린 조각은 따로 세려고
+                E = [int(gm[:2].any() or gm[-2:].any() or gm[:, :2].any() or gm[:, -2:].any()) for _, gm in G]
+                AR = [round(100 * gm.sum() / gm.size, 2) for _, gm in G]   # 보이는 넓이 (화면의 %)
                 pred = []
                 if r.masks is not None:
                     for c, cf, m in zip(r.boxes.cls.int().tolist(), r.boxes.conf.tolist(), r.masks.data.cpu().numpy()):
@@ -88,17 +94,17 @@ def main():
                         if act == want: out = 'ok'
                         else: out = f'wrong:{act}'
                         res[(o, out)] += 1
-                        rows.append(dict(model=tag, name=n, obj=o, want=want, got=act, result=out, conf=round(cf, 3), iou=round(float(best), 3)))
+                        rows.append(dict(model=tag, name=n, obj=o, want=want, got=act, result=out, conf=round(cf, 3), iou=round(float(best), 3), edge=E[bj], area=AR[bj]))
                     elif act == 'skip':
                         extra_skip[tag] = extra_skip.get(tag, 0) + 1
                     else:
                         extra[act] += 1
-                        rows.append(dict(model=tag, name=n, obj='', want='', got=act, result='extra', conf=round(cf, 3), iou=round(float(best), 3)))
+                        rows.append(dict(model=tag, name=n, obj='', want='', got=act, result='extra', conf=round(cf, 3), iou=round(float(best), 3), edge='', area=''))
                 for j, (o, gm) in enumerate(G):
                     if j not in used:
                         out = 'ok' if o == 'CP' else 'miss'
                         res[(o, out)] += 1
-                        rows.append(dict(model=tag, name=n, obj=o, want=ACT[o], got='', result='miss' if o != 'CP' else 'ok(miss)', conf='', iou=''))
+                        rows.append(dict(model=tag, name=n, obj=o, want=ACT[o], got='', result='miss' if o != 'CP' else 'ok(miss)', conf='', iou='', edge=E[j], area=AR[j]))
         summary[tag] = (res, extra)
     print(f'\n## 행동 단위 평가: {a.split} {len(names)}장, conf {a.conf}, IoU {a.iou}')
     print('| 물건 | 개수 | ' + ' | '.join(summary) + ' |'); print('|---|---:|' + '---|' * len(summary))
@@ -125,6 +131,13 @@ def main():
         ok = sum(r['result'] == 'ok' or (r['got'] == 'skip' and r['want'] == 'vinyl') for r in R)
         det = sum(r['result'] not in ('miss',) for r in R)
         print(f'{tag} | {ok}/{len(R)} ({100 * ok / max(1, len(R)):.1f}%) | {det}/{len(R)} | {sum(extra.values()) + extra_skip.get(tag, 0)}')
+    # 보이는 크기로 나눠서: 화면 끝에 걸려 조금만 보이는 조각은 로봇이 바로 잡지 않고 가운데로 옮겨 다시 본다
+    print(f'\n보이는 크기로 나눠서 (테스크 1 기준과 같은 셈): 모델 | 화면의 {a.small:g}% 이상 보이는 물건 정답 | {a.small:g}% 미만 조각 정답')
+    t1ok = lambda Q: sum(r['result'] == 'ok' or (r['got'] == 'skip' and r['want'] == 'vinyl') for r in Q)
+    for tag in summary:
+        R = [r for r in rows if r['model'] == tag and r['obj'] and r['obj'] != 'CP']
+        Rb, Rs = [r for r in R if r['area'] >= a.small], [r for r in R if r['area'] < a.small]
+        print(f'{tag} | {t1ok(Rb)}/{len(Rb)} ({100 * t1ok(Rb) / max(1, len(Rb)):.1f}%) | {t1ok(Rs)}/{len(Rs)} ({100 * t1ok(Rs) / max(1, len(Rs)):.1f}%)')
     if a.out:
         with open(a.out, 'w', newline='') as f:
             w = csv.DictWriter(f, fieldnames=list(rows[0])); w.writeheader(); w.writerows(rows)

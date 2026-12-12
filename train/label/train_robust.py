@@ -5,6 +5,7 @@ yolo CLI 로는 albumentations 목록을 넘길 수 없어서 Python API 로 학
 
   python label/train_robust.py --name v5d_c4_robust --model runs/v5a_base/weights/best.pt \
       --data dataset_seg_v5d_cls4/data.yaml --project runs -- epochs=150 patience=50 imgsz=640 batch=16 ...
+  --aug rb2 : rb 에 과다 노출·빛 얼룩을 더하고 잡음·흔들림 폭을 넓힌 세트 (robust_augs2)
 
 왜: v5d_c4 의 조명·흐림 변형 시험(act_eval --perturb, 평가 환경 val)에서
   노란 조명 60%, 잡음 72%, 푸른 조명 86%, 흔들림 89%, 밝게 92% (원본 97.5%) — records/robust_v5d.md
@@ -19,6 +20,7 @@ yolo CLI 로는 albumentations 목록을 넘길 수 없어서 Python API 로 학
 import argparse
 
 import albumentations as A
+import numpy as np
 
 
 def robust_augs():
@@ -39,11 +41,64 @@ def robust_augs():
     ]
 
 
+class Glare(A.ImageOnlyTransform):
+    """조명이 책상에 비친 밝은 얼룩 1~2개 (타원 모양으로 번지는 밝기를 더함). 흰 책상 위 흰 컵·투명 비닐이 묻히는 상황."""
+
+    def __init__(self, amp=(50, 200), sigma=(0.08, 0.3), spots=(1, 2), p=0.5):
+        super().__init__(p=p)
+        self.amp, self.sigma, self.spots = amp, sigma, spots
+
+    def apply(self, img, **params):
+        # 난수는 np.random 전역을 쓴다 (ultralytics 가 데이터 로더 작업자마다 seed 를 다르게 줌)
+        h, w = img.shape[:2]
+        y, x = np.mgrid[0:h, 0:w].astype(np.float32)
+        out = img.astype(np.float32)
+        for _ in range(np.random.randint(self.spots[0], self.spots[1] + 1)):
+            cx, cy = np.random.uniform(-0.1, 1.1) * w, np.random.uniform(-0.1, 1.1) * h
+            sx = np.random.uniform(*self.sigma) * w
+            sy = sx * np.random.uniform(0.5, 1.5)
+            out += np.random.uniform(*self.amp) * np.exp(-((x - cx) ** 2 / (2 * sx * sx) + (y - cy) ** 2 / (2 * sy * sy)))[..., None]
+        return np.clip(out, 0, 255).astype(np.uint8)
+
+    def get_transform_init_args_names(self):
+        return ('amp', 'sigma', 'spots')
+
+
+def robust_augs2():
+    """rb2: rb 의 남은 약점 보강 (records/robust_v5d.md 4-4, 2차 변형 시험).
+    rb 는 밝게 1.5배 93%, 1.8배 81%, 빛 얼룩 93% 였다 (나머지는 95~97%). 흰 책상이 255 로 날아가는 상황이다.
+    더한 것: 노출(전체 곱 1.2~2.0배 또는 0.15~0.5배, 잘림 포함), 빛 얼룩(Glare).
+    넓힌 것: 잡음 표준편차 0.09 → 0.12, 움직임 흐림 15 → 21px. 나머지는 rb 와 같다."""
+    return [
+        A.PlanckianJitter(mode='blackbody', temperature_limit=(4500, 15000), sampling_method='uniform', p=0.5),
+        A.MultiplicativeNoise(multiplier=(0.9, 1.1), per_channel=True, elementwise=False, p=0.3),
+        Glare(p=0.15),
+        A.OneOf([A.MultiplicativeNoise(multiplier=(1.2, 2.0), per_channel=False, elementwise=False, p=0.65),    # 과다 노출
+                 A.MultiplicativeNoise(multiplier=(0.15, 0.5), per_channel=False, elementwise=False, p=0.35)],  # 노출 부족
+                p=0.2),
+        A.RandomBrightnessContrast(brightness_limit=(-0.5, 0.4), contrast_limit=(-0.4, 0.3), p=0.4),
+        A.RandomGamma(gamma_limit=(60, 160), p=0.2),
+        A.OneOf([A.GaussNoise(std_range=(0.02, 0.12), p=1.0),
+                 A.ISONoise(color_shift=(0.01, 0.05), intensity=(0.1, 0.6), p=1.0)], p=0.35),
+        A.OneOf([A.MotionBlur(blur_limit=(3, 21), p=1.0),
+                 A.GaussianBlur(blur_limit=(3, 9), p=1.0),
+                 A.MedianBlur(blur_limit=5, p=1.0)], p=0.3),
+        A.ImageCompression(quality_range=(25, 90), p=0.2),
+        A.RandomShadow(shadow_roi=(0, 0, 1, 1), num_shadows_limit=(1, 2), shadow_dimension=4, p=0.15),
+        A.CLAHE(p=0.05),
+        A.ToGray(p=0.02),
+    ]
+
+
+AUGS = {'rb': robust_augs, 'rb2': robust_augs2}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--name', required=True); ap.add_argument('--model', required=True)
     ap.add_argument('--data', required=True); ap.add_argument('--project', required=True)
     ap.add_argument('--no-robust', action='store_true', help='albumentations 변형 없이 (비교용)')
+    ap.add_argument('--aug', default='rb', choices=list(AUGS), help='변형 세트: rb(처음 것) / rb2(과다 노출·빛 얼룩 보강)')
     ap.add_argument('kv', nargs='*', help='yolo 설정 key=value')
     a = ap.parse_args()
     kw = {}
@@ -55,7 +110,7 @@ def main():
             except ValueError: v = {'True': True, 'False': False}.get(v, v)
         kw[k] = v
     if not a.no_robust:
-        kw['augmentations'] = robust_augs()
+        kw['augmentations'] = AUGS[a.aug]()
     from ultralytics import YOLO
     YOLO(a.model).train(data=a.data, project=a.project, name=a.name, exist_ok=True, **kw)
 
