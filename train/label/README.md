@@ -41,6 +41,9 @@ raw_vN ─▶ tag (val/test 물건 이름) ─▶ obj_eval (물건별 점수)
 | `merge_single.py` | 그 세션을 검수 목록 반영해 기존 데이터셋에 장면 단위로 합침, 물건 표에 줄 추가 | train |
 | `act_eval.py` | 행동 단위 평가: 물건마다 맞는 시트로 가는지 / 초코파이를 안 잡는지 / 헛것 (체계가 달라도 비교 가능) | train |
 | `pose_check.py` | 자세별 진단: 누운 요구르트병·세로 비닐·컵 등을 골라 물체마다 ok/low/wrong/miss, 사진 90° 돌림 비교, 조각 시트 | train |
+| `video_rt_eval.py` | 실시간 검출 흉내: 영상 전 프레임 검출 → 이동 중/멈춤 비교, 앞뒤 ±k 프레임 따라가며 투표 vs 한 장 판정 | train |
+| `make_rot90.py` | 비닐 있는 train 사진을 90° 돌려 더한 데이터셋 (마스크 좌표도 돌림, over2와 사진 수 같음) | train |
+| `exp_seg_rot90.sh` | 90° 돌린 사진 학습 `v5d_c4_rot90` + 행동 평가 + 자세별 진단 | train |
 | `exp_seg_obj.sh` | 라벨 체계 비교 실험 (`${V}_c3/c4/o7`, 체계별 데이터셋 없으면 만듦) | train |
 | `exp_config.sh` | 두 실험 스크립트 공통 설정: 데이터셋 이름 V, 평가 환경 접두어, epoch, 결과 폴더 (점검용 EPOCHS=1) | train |
 | `make_variants.py` | 후속 실험용 train 목록·데이터셋 (장면 단위 서브샘플링, 주황 봉지·접은 비닐 사진 반복, 색온도 변화) | train |
@@ -119,5 +122,6 @@ python apply.py --raw raw_v1b --out raw_v2 --cands mine_v1/cands.json --accept <
 | `exp_obj_design.md` | 실험 설계: 라벨 체계 cls3/cls4/obj7 비교, 행동 단위 평가(`act_eval.py`) |
 | `results_exp_obj.md` | 라벨 체계 비교 결과(v5d): 초코파이 안 잡음 c3 0/62 → c4·o7 60/62, c4와 o7은 동점 → **cls4 선택**, 후속 실험 시작 |
 | `pose_check_v5d.md` (+시트 3장) | 로봇 시험에서 놓친 자세를 val에서 진단: 뒤집힌 컵·누운 병은 잘 잡음, 세로 비닐(화면 끝)은 9/13, 90° 회전에 조금 약함 |
+| `video_rt_eval_v5d.md` | 실시간 검출 흉내(val 영상 8개, 4,888프레임): 이동 중에도 검출 수·신뢰도 같음, 투표 효과 작음(95.3→95.9~97.4%, 너그러우면 헛것 3배), 일관된 오류는 그대로 |
 | `exp_follow_design.md` | 후속 실험 설계: seed 반복, 서브샘플링(학습 곡선), 적은 물건 반복, 색온도 증강, 스트레스 시험 |
 | `capture_plan_v5c.md` | 평가 환경 추가 촬영: 접은 비닐 1순위, 주황 봉지+초코파이 붙이기 (낮은 높이·색지 위는 필요 없어 뺌) |
