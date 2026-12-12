@@ -105,6 +105,7 @@ python apply.py --raw raw_v1b --out raw_v2 --cands mine_v1/cands.json --accept <
 | `object_counts_all.md` (+`allcount.py`) | 모은 데이터 전체 2,709장 물건별 수: 주황 봉지 약 345 (12/12 약 190), 투명 비닐 약 335 (평가 환경 0) |
 | `object_labels_v5b.md` (+`objects_v5b.csv`, `objlabel_fix_v5b.json`) | v5b 마스크 2,558개에 물건 이름 (526개 눈으로 확인, 94개 수정), obj7·cls4 데이터셋 |
 | `vinyl_session_20261212_150843.md` (+`fix_vinyl_1212.json`, `vinyl_1212_prelabel_sheet01.jpg`) | 평가 환경 접은 비닐 196장: 189장 사용(비닐 보임 113, 빈 사진 76), `dataset_seg_v5bv` |
+| `saeukkang_session_20261212_153252.md` (+`fix_saeukkang_1212.json`, `saeukkang_1212_prelabel_sheet01.jpg`) | 평가 환경 새우깡 봉지 151장: 150장 사용(봉지 149), `dataset_seg_v5bvk` 1,973장, train 주황 봉지 103→219 |
 | `exp_obj_design.md` | 실험 설계: 라벨 체계 cls3/cls4/obj7 비교, 행동 단위 평가(`act_eval.py`) |
 | `exp_follow_design.md` | 후속 실험 설계: seed 반복, 서브샘플링(학습 곡선), 적은 물건 반복, 색온도 증강, 스트레스 시험 |
 | `capture_plan_v5c.md` | 평가 환경 추가 촬영: 접은 비닐 1순위, 주황 봉지+초코파이 붙이기 (낮은 높이·색지 위는 필요 없어 뺌) |

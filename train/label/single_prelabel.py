@@ -24,9 +24,16 @@ def main():
     ap.add_argument('--labels-csv', required=True); ap.add_argument('--obj', required=True, choices=CLS3)
     ap.add_argument('--prefix', required=True); ap.add_argument('--out', required=True)
     ap.add_argument('--conf', type=float, default=0.15); ap.add_argument('--min-area', type=int, default=400)
+    ap.add_argument('--scene-gap', type=float, help='scene_id 가 하나뿐일 때: 사진 사이 시간이 이 초보다 길면 새 장면으로 (물건을 옮긴 때)')
     a = ap.parse_args()
     os.makedirs(f'{a.out}/labels', exist_ok=True)
     R = list(csv.DictReader(open(a.labels_csv)))
+    if a.scene_gap:
+        sc, prev = 1, None
+        for r in R:
+            t = float(r['timestamp'])
+            if prev is not None and t - prev > a.scene_gap: sc += 1
+            r['scene_id'] = str(sc); prev = t
     from ultralytics import YOLO
     M = YOLO(a.model); rows = []; tiles = []
     for r in R:
