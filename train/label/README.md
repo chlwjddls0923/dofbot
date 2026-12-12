@@ -31,7 +31,9 @@ raw_vN ─▶ tag (val/test 물건 이름) ─▶ obj_eval (물건별 점수)
 | `prelabel_seg.py` | seg 모델로 예비 다각형 라벨 (X-AnyLabeling json) + 검수 순서표 `review.csv` | train |
 | `prelabel_geomcheck.py` | 예비 라벨 숫자 검사: 가는 선·모서리 조각·색지 색·겹침 → csv | train |
 | `prelabel_fix.py` | 검사 결과를 예비 라벨에 적용(제외·삭제·합치기·종류 바꾸기·가는 선 제거), 새 폴더로 출력. `--fixes` 로 목록 json 지정 | train |
+| `prelabel_autofix.py` | 규칙으로 `prelabel_fix.py` 수정 목록 만들기: 가시 정리, 중복 조각 지움(`--dup`), 엉킨 사진 뺌(`--tangle`), `--only vinyl`, 손으로 고른 `--exclude` | train |
 | `objlabel.py` | 마스크 색으로 물건 이름 붙이기(구긴 종이·주스팩·접은 비닐·주황 봉지·초코파이·요구르트병·흰 컵) + 애매한 것 확인 시트 | train |
+| `objsheet_all.py` | 물체 조각 전부를 자동 이름별로 모은 8×8 확인 시트 (`#id 종류`) | train |
 | `build_obj_dataset.py` | 물건 이름으로 데이터셋 다시 만들기: `--scheme obj7 / cls4(초코파이=other) / cls3` | train |
 | `single_prelabel.py` | 물건 하나짜리 세션 예비 라벨 (예측 마스크를 합쳐 그 물건으로) + 검수 시트 | train |
 | `json_to_yolo.py` | 검수한 json → YOLO 모양, 영상 단위로 train/val/test | train |
@@ -111,6 +113,7 @@ python apply.py --raw raw_v1b --out raw_v2 --cands mine_v1/cands.json --accept <
 | `saeukkang_session_20261212_153252.md` (+`fix_saeukkang_1212.json`, `saeukkang_1212_prelabel_sheet01.jpg`) | 평가 환경 새우깡 봉지 151장: 150장 사용(봉지 149), `dataset_seg_v5bvk` 1,973장, train 주황 봉지 103→219 |
 | `bongtu_session_20261212_154558.md` (+`fix_bongtu_1212.json`, `bongtu_1212_prelabel_sheet01.jpg`) | 평가 환경 투명 비닐봉투 150장: 모두 사용(봉지 149), `dataset_seg_v5bvkt` 2,123장, train 접은 비닐 273→379 |
 | `video_1212_labels.md` (+`fix_video_1212.json`, `objlabel_fix_video_1212.json`, 시트 예시 2장) | 12/12 평가 환경 영상 666프레임 검수 → 499장, 물건 이름(초코파이·새우깡은 모양으로 직접 가름), `dataset_seg_v5c` 2,622장 |
+| `video_1212vm_labels.md` (+`fix_video_1212v/m.json`, `objlabel_fix_video_1212v/m.json`, 시트 예시 3장) | 12/12 마지막 두 영상(비닐 3종 628, 6종 681프레임): 규칙 자동 수정 + 조각 전수 확인 → 576+593장, `dataset_seg_v5d` 3,791장. 동시 학습이 더 느렸던 기록 |
 | `exp_obj_design.md` | 실험 설계: 라벨 체계 cls3/cls4/obj7 비교, 행동 단위 평가(`act_eval.py`) |
 | `exp_follow_design.md` | 후속 실험 설계: seed 반복, 서브샘플링(학습 곡선), 적은 물건 반복, 색온도 증강, 스트레스 시험 |
 | `capture_plan_v5c.md` | 평가 환경 추가 촬영: 접은 비닐 1순위, 주황 봉지+초코파이 붙이기 (낮은 높이·색지 위는 필요 없어 뺌) |

@@ -11,6 +11,7 @@
 - 종류 번호는 물건 이름에서 다시 정함 (PA·JC → paper, TV·OR·CP → vinyl, YB·CU → plastic).
   vinyl 로 잡혔지만 요구르트병인 것처럼 종류가 틀린 것도 이름만 고치면 라벨이 같이 고쳐짐
 - 수정 목록의 _exclude_ids: 그 물체가 있는 사진째 뺌
+- 수정 목록의 _auto_map: 목록에 없는 물체의 자동 이름을 일괄로 바꿈 (예: {"CP": "OR"} — 초코파이가 없는 세션)
 """
 import argparse, csv, json, os, shutil
 from collections import Counter, defaultdict
@@ -34,6 +35,7 @@ def main():
     fix = json.load(open(a.add_fix)) if a.add_fix else {}
     rename = {i: o for o, ids in fix.items() if not o.startswith('_') for i in ids}
     ex_ids = set(fix.get('_exclude_ids', []))
+    amap = fix.get('_auto_map', {})
     for sp in ('train', 'val', 'test'):
         for d in ('images', 'labels'):
             os.makedirs(f'{a.out}/{sp}/{d}', exist_ok=True)
@@ -50,11 +52,11 @@ def main():
         L = open(f'{a.add}/{sp}/labels/{n}.txt').read().split('\n')
         out = []
         for r in sorted(rs, key=lambda r: int(r['idx'])):
-            obj = rename.get(int(r['id']), r['auto']); p = L[int(r['idx'])].split()
+            obj = rename.get(int(r['id']), amap.get(r['auto'], r['auto'])); p = L[int(r['idx'])].split()
             c = TO_CLS[obj]; out.append(' '.join([str(c)] + p[1:]))
             if CLS_NAME[c] != r['cls']: cnt['cls_changed'] += 1
             O.append(dict(id=nid, split=sp, name=n, idx=len(out) - 1, cls=CLS_NAME[c], auto=r['auto'], review=r['review'],
-                          fixed=int(int(r['id']) in rename), obj=obj)); nid += 1
+                          fixed=int(int(r['id']) in rename or r['auto'] in amap), obj=obj)); nid += 1
             cnt[(sp, obj)] += 1
         link(f'{a.add}/{sp}/images/{n}.jpg', f'{a.out}/{sp}/images/{n}.jpg')
         open(f'{a.out}/{sp}/labels/{n}.txt', 'w').write(''.join(l + '\n' for l in out))

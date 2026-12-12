@@ -6,9 +6,9 @@
 #   ENVPFX  : 평가 환경 사진 이름 접두어 (act_eval.py --prefix, 쉼표로 구분)
 #   EPOCHS / PATIENCE : 학습 길이. 스크립트 점검용 짧은 실행은 EPOCHS=1
 #   RUNS / LOGS / STRESS : 결과 폴더. 점검용 실행은 따로 두어 진짜 실행과 섞이지 않게
-V=${V:-v5c}
+V=${V:-v5d}
 SINGLES=${SINGLES:-"/data/dofbot/labeling/vinyl_1212/pre/pred.csv /data/dofbot/labeling/saeukkang_1212/pre/pred.csv /data/dofbot/labeling/bongtu_1212/pre/pred.csv"}
-ENVPFX=${ENVPFX:-v1212b,s1212k,b1212t,v1212__}
+ENVPFX=${ENVPFX:-v1212b,s1212k,b1212t,v1212__,n1212__,m1212__}
 EPOCHS=${EPOCHS:-150}; PATIENCE=${PATIENCE:-50}
 RUNS=${RUNS:-$ROOT/runs}; LOGS=${LOGS:-$ROOT/logs}; STRESS=${STRESS:-$ROOT/stress}
 START="$ROOT/runs/v5a_base/weights/best.pt"
