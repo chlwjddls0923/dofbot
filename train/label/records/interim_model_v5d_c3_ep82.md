@@ -92,3 +92,11 @@
   - best.pt md5: `5a0b41800e95cef9fc3275c5177d27f8`
   - 종류: paper / vinyl / plastic / other
   - val 10장에서 .pt와 결과가 모두 같았다.
+
+## 추가: c4 학습 끝 (20:33 KST)
+- 148 epoch에서 조기 종료로 끝났다(patience 50).
+  - 최종 val 마스크 mAP50-95: 0.940 (paper 0.959, vinyl 0.938, plastic 0.903, other 0.962)
+- 최종 best.pt와 중간 스냅샷은 행동 평가 결과가 모두 같았다(val 전체, 평가 환경 둘 다).
+  - 중간 스냅샷을 뜬 100 epoch 때 이미 best epoch가 정해져 있었다.
+  - md5가 다른 것은 최종 파일에서 optimizer 상태를 빼기 때문이다.
+- 따라서 `train/ncnn_wrist_seg_v5d_c4_mid`가 곧 최종 c4 모델이다.
