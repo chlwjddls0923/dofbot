@@ -116,5 +116,6 @@ python apply.py --raw raw_v1b --out raw_v2 --cands mine_v1/cands.json --accept <
 | `video_1212vm_labels.md` (+`fix_video_1212v/m.json`, `objlabel_fix_video_1212v/m.json`, 시트 예시 3장) | 12/12 마지막 두 영상(비닐 3종 628, 6종 681프레임): 규칙 자동 수정 + 조각 전수 확인 → 576+593장, `dataset_seg_v5d` 3,791장. 동시 학습이 더 느렸던 기록 |
 | `interim_model_v5d_c3_ep82.md` | 시험용 모델: v5d_c3 82 epoch(평가 환경 잡을 물건 97.8%) → 학습 끝난 최종 c3로 바꿈(`ncnn_wrist_seg_v5d_c3_final`), NCNN 변환, seg NCNN을 detect로 열면 엉망 → `auto_grasp.py` 고침 |
 | `exp_obj_design.md` | 실험 설계: 라벨 체계 cls3/cls4/obj7 비교, 행동 단위 평가(`act_eval.py`) |
+| `results_exp_obj.md` | 라벨 체계 비교 결과(v5d): 초코파이 안 잡음 c3 0/62 → c4·o7 60/62, c4와 o7은 동점 → **cls4 선택**, 후속 실험 시작 |
 | `exp_follow_design.md` | 후속 실험 설계: seed 반복, 서브샘플링(학습 곡선), 적은 물건 반복, 색온도 증강, 스트레스 시험 |
 | `capture_plan_v5c.md` | 평가 환경 추가 촬영: 접은 비닐 1순위, 주황 봉지+초코파이 붙이기 (낮은 높이·색지 위는 필요 없어 뺌) |
