@@ -1,5 +1,7 @@
 # 후속 실험 설계 (2026-12-12)
 
+> **수정**: 최종 데이터셋은 `dataset_seg_v5c`이다(`exp_obj_design.md` 수정 4). 아래 "v5bv"는 "v5c"로 읽는다. 평가 환경 사진 범위는 v1212b·s1212k·b1212t·v1212__ 네 접두어이다.
+
 - 라벨 체계 비교(`exp_obj_design.md`)에서 고른 체계(cls4 또는 obj7)로 아래를 차례로 돌린다.
 - 스크립트: `exp_seg_follow.sh`. 데이터 만들기: `make_variants.py`. 행동 단위 평가: `act_eval.py`
 - 공통 조건
