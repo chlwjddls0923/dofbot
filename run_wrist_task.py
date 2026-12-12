@@ -37,6 +37,14 @@ SAME_SPOT_CM = 3.0            # 손목 카메라 거리 추정 오차를 생각�
 BIN_MARGIN_CM = 2.0           # 색종이 가장자리 밖으로 이만큼까지도 '이미 놓은 물체'
 MAX_ROUNDS = 20               # 무한 반복 방지 (물체 6개 x 실패 포함)
 TIME_LIMIT = 60.0
+# 모델 종류 이름 → 수거 위치(bins.json) 이름. 3종 모델(paper/vinyl/plastic)은 그대로, 7종 모델은 아래처럼 바꿈
+TO_BIN = {'crumpled_paper': 'paper', 'juice_carton': 'paper', 'folded_vinyl': 'vinyl', 'orange_snack': 'vinyl',
+          'yogurt_bottle': 'plastic', 'white_cup': 'plastic'}
+SKIP_CLS = {'other', 'chocopie'}   # 잡지 않는 물체 (초코파이, 12/12 결정). 목표로 고르지 않지만 옆 물체로는 계속 따짐
+
+
+def bin_of(name):
+    return TO_BIN.get(name, name)
 
 
 class TaskLog(Episode):
@@ -102,7 +110,7 @@ def run(args):
     bins = load_bins()
     table = load_table()
     force_cls = set(args.force_cls or [])
-    missing = [n for n in ag.DETECTOR.names.values() if n not in bins]
+    missing = [n for n in ag.DETECTOR.names.values() if n not in SKIP_CLS and bin_of(n) not in bins]
     if missing:
         raise SystemExit(f'bins.json 에 수거 위치가 없는 종류: {missing}')
     spots = Spots()
@@ -111,6 +119,8 @@ def run(args):
     moved, outcome, t_all, empty = 0, 'running', time.time(), 0
 
     def keep(o, base):
+        if o.get('name') in SKIP_CLS:
+            return False
         xy = obj_xy(o, base, table)
         if in_bin(xy, bins):
             return False
@@ -131,19 +141,21 @@ def run(args):
                 continue
             empty = 0
             base, obj, img = found
-            objs = [o for o in find_objects(img) if keep(o, base)]
+            seen = find_objects(img)
+            objs = [o for o in seen if keep(o, base)]
+            skipped = [o for o in seen if o.get('name') in SKIP_CLS and not in_bin(obj_xy(o, base, table), bins)]
             t_scan = time.time()
             xy0 = obj_xy(obj, base, table)
             s = spots.find(obj['name'], xy0)
             h_hint = s['h_hint'] if s else 0.0
-            obj, plan = choose_plan(objs, base, table, h_hint)
+            obj, plan = choose_plan(objs, base, table, h_hint, obstacles=skipped)
             if obj is None:
                 print('  가운데로 맞춘 뒤 물체를 다시 못 찾음')
                 continue
             cls = obj['name']
             xy = obj_xy(obj, base, table)
-            if plan['skip'] and cls in force_cls:
-                others = [q for q in objs if q is not obj]
+            if plan['skip'] and (cls in force_cls or bin_of(cls) in force_cls):
+                others = [q for q in objs if q is not obj] + skipped
                 plan = plan_grasp(obj, base, table, h_hint, True, others)
                 plan['notes'].append(f'--force-cls {cls}: 넓거나 옆 물체와 가까워도 시도')
             log.save(f'try{k}_target.jpg', draw_plan(img, obj, plan))
@@ -191,7 +203,7 @@ def run(args):
                 rec['result'] = 'missed'
                 print(f'  이 자리 실패 {n}/{MAX_TRY}')
                 continue
-            robot.cur = place(robot.arm, res, cls, bins, log=lambda s: print('  ' + s))
+            robot.cur = place(robot.arm, res, bin_of(cls), bins, log=lambda s: print('  ' + s))
             t_place = time.time()
             moved += 1
             sec = {'scan': round(t_scan - t0, 1), 'plan': round(t_plan - t_scan, 1), 'grasp': round(t_grasp - t_plan, 1),

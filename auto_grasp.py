@@ -415,12 +415,13 @@ def plan_grasp(obj, base, table, h_hint=0.0, force=False, others=()):
             'cls': obj.get('name'), 'conf': obj.get('conf'), 'shape': obj.get('shape', 'rule')}
 
 
-def choose_plan(objs, base, table, h_hint=0.0, force=False):
-    """가까운 물체부터 계획해 보고, 잡을 수 있는 첫 물체를 고름. 없으면 가장 가까운 물체의 계획(건너뛴 이유 포함)."""
+def choose_plan(objs, base, table, h_hint=0.0, force=False, obstacles=()):
+    """가까운 물체부터 계획해 보고, 잡을 수 있는 첫 물체를 고름. 없으면 가장 가까운 물체의 계획(건너뛴 이유 포함).
+    obstacles: 목표로 고르지는 않지만 옆 물체로는 따지는 것 (예: 잡지 않는 초코파이)."""
     order = sorted(objs, key=lambda o: (o['bottom'], o['area']), reverse=True)
     first = None
     for o in order:
-        others = [q for q in objs if q is not o]
+        others = [q for q in objs if q is not o] + list(obstacles)
         plan = plan_grasp(o, base, table, h_hint, force, others)
         if first is None:
             first = (o, plan)
