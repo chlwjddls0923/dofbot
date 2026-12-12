@@ -44,7 +44,7 @@ def main():
     ap.add_argument('--split', default='val'); ap.add_argument('--conf', type=float, default=0.4)
     ap.add_argument('--iou', type=float, default=0.5)
     ap.add_argument('--model', action='append', required=True); ap.add_argument('--out')
-    ap.add_argument('--perturb', help='stress_eval.py 의 변형 이름 (dark, warm, blur ...). 쉼표로 여러 개면 변형마다 따로 평가')
+    ap.add_argument('--perturb', help='stress_eval.py 의 변형 이름 (1차: dark, warm, blur ... / 2차: warm2, glare, lowlight ...). 쉼표로 여러 개면 변형마다 따로 평가')
     ap.add_argument('--prefix', help='이 이름으로 시작하는 사진만, 쉼표로 여러 개 (예: v1212b = 평가 환경 접은 비닐, s1212k = 평가 환경 새우깡)')
     a = ap.parse_args()
     objs = {(r['split'], r['name'], int(r['idx'])): r['obj'] for r in csv.DictReader(open(a.objects))}
@@ -54,7 +54,7 @@ def main():
     PERT = None
     if a.perturb:
         import sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-        from stress_eval import PERTURB as PERT
+        from stress_eval import ALL as PERT   # 1차 12종 + 2차(학습 증강에 없는 종류)
     rows = []; summary = {}; extra_skip = {}
     specs = [(s, p) for s in a.model for p in (a.perturb.split(',') if a.perturb else [None])]
     for spec, pt in specs:

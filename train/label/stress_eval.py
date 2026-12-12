@@ -38,9 +38,12 @@ def shadow(img, rng):
     return np.clip(img * (1 - 0.5 * m), 0, 255).astype(np.uint8)
 
 
-def motion(img, k=11):
+def motion(img, k=11, vert=False):
     ker = np.zeros((k, k), np.float32)
-    ker[k // 2] = 1.0 / k
+    if vert:
+        ker[:, k // 2] = 1.0 / k
+    else:
+        ker[k // 2] = 1.0 / k
     return cv2.filter2D(img, -1, ker)
 
 
@@ -62,6 +65,89 @@ PERTURB = {
     'jpeg': lambda im, rng: jpeg(im),
     'shadow': lambda im, rng: shadow(im, rng),
 }
+
+
+# ---- 2차 변형: 학습 증강(train_robust.py)에 없는 종류이거나, 더 세거나, 둘을 겹친 것 ----
+# 1차 변형은 증강과 같은 종류라 점수가 좋게 나올 수 있어서, 처음 보는 변화에도 버티는지 따로 본다.
+def gamma(img, g):
+    return ((255 * (np.arange(256) / 255.0) ** g).astype(np.uint8))[img]
+
+
+def sat(img, k):
+    hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV).astype(np.float32)
+    hsv[..., 1] = np.clip(hsv[..., 1] * k, 0, 255)
+    return cv2.cvtColor(hsv.astype(np.uint8), cv2.COLOR_HSV2BGR)
+
+
+def vignette(img, edge=0.4):
+    """가운데는 그대로, 모서리로 갈수록 어두워짐 (모서리 0.4배)."""
+    h, w = img.shape[:2]
+    y, x = np.mgrid[0:h, 0:w].astype(np.float32)
+    r2 = (((x - w / 2) / (w / 2)) ** 2 + ((y - h / 2) / (h / 2)) ** 2) / 2
+    return np.clip(img * (1 - (1 - edge) * r2)[..., None], 0, 255).astype(np.uint8)
+
+
+def gradient(img, rng, lo=0.45, hi=1.35):
+    """한쪽은 밝고 반대쪽은 어두운 조명 (창가, 스탠드). 방향은 사진마다 무작위."""
+    h, w = img.shape[:2]
+    th = rng.uniform(0, 2 * np.pi)
+    y, x = np.mgrid[0:h, 0:w].astype(np.float32)
+    t = (x - w / 2) * np.cos(th) + (y - h / 2) * np.sin(th)
+    t = (t - t.min()) / (t.max() - t.min())
+    return np.clip(img * (lo + (hi - lo) * t)[..., None], 0, 255).astype(np.uint8)
+
+
+def glare(img, rng, amp=140):
+    """조명이 책상에 비친 밝은 얼룩 1~2개."""
+    h, w = img.shape[:2]
+    y, x = np.mgrid[0:h, 0:w].astype(np.float32)
+    out = img.astype(np.float32)
+    for _ in range(int(rng.integers(1, 3))):
+        cx, cy, s = rng.uniform(0, w), rng.uniform(0, h), rng.uniform(0.12, 0.25) * w
+        out += amp * np.exp(-((x - cx) ** 2 + (y - cy) ** 2) / (2 * s * s))[..., None]
+    return np.clip(out, 0, 255).astype(np.uint8)
+
+
+def lowres(img, k=0.5):
+    h, w = img.shape[:2]
+    small = cv2.resize(img, (int(w * k), int(h * k)), interpolation=cv2.INTER_AREA)
+    return cv2.resize(small, (w, h), interpolation=cv2.INTER_LINEAR)
+
+
+def lowlight(img, rng, g=0.3, sigma=6):
+    """어두운 곳에서 카메라가 감도를 올린 사진: 0.3배로 찍히고 잡음이 낀 뒤 다시 밝게 올림 (잡음도 같이 커짐)."""
+    x = img.astype(np.float32) * g + rng.normal(0, sigma, img.shape)
+    return np.clip(x / g * 0.8, 0, 255).astype(np.uint8)
+
+
+def noise(img, rng, sigma):
+    return np.clip(img + rng.normal(0, sigma, img.shape), 0, 255).astype(np.uint8)
+
+
+PERTURB2 = {
+    'warm2': lambda im, rng: gain(im, .6, .9, 1.25),        # 더 센 노란 조명 (B/R 0.48, 학습 범위 0.51 밖)
+    'cool2': lambda im, rng: gain(im, 1.35, 1.0, .7),       # 더 센 푸른 조명 (B/R 1.93, 학습 범위 1.79 밖)
+    'green': lambda im, rng: gain(im, .85, 1.1, .85),       # 형광등 초록빛
+    'magenta': lambda im, rng: gain(im, 1.1, .85, 1.1),     # 자주빛
+    'dark3': lambda im, rng: gain(im, .2, .2, .2),
+    'bright125': lambda im, rng: gain(im, 1.25, 1.25, 1.25),
+    'bright2': lambda im, rng: gain(im, 1.8, 1.8, 1.8),
+    'gamma05': lambda im, rng: gamma(im, 0.5),              # 어두운 곳이 들뜸
+    'gamma2': lambda im, rng: gamma(im, 2.0),               # 어두운 곳이 더 가라앉음
+    'desat': lambda im, rng: sat(im, 0.3),
+    'sat': lambda im, rng: sat(im, 1.7),
+    'vignette': lambda im, rng: vignette(im),
+    'gradient': lambda im, rng: gradient(im, rng),
+    'glare': lambda im, rng: glare(im, rng),
+    'lowres': lambda im, rng: lowres(im),
+    'lowlight': lambda im, rng: lowlight(im, rng),
+    'warmdark': lambda im, rng: gain(im, .375, .475, .575),  # 노란 조명 + 0.5배
+    'warmnoise': lambda im, rng: noise(gain(im, .75, .95, 1.15), rng, 12),
+    'motion_v': lambda im, rng: motion(im, 15, vert=True),
+    'motion2': lambda im, rng: motion(im, 21),
+    'noise2': lambda im, rng: noise(im, rng, 25),
+}
+ALL = {**PERTURB, **PERTURB2}   # act_eval.py --perturb 가 쓰는 표. 이 파일의 main 은 1차(PERTURB)만 돌린다
 
 
 def main():
