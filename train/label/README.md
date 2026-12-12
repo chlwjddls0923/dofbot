@@ -33,6 +33,10 @@ raw_vN ─▶ tag (val/test 물건 이름) ─▶ obj_eval (물건별 점수)
 | `prelabel_fix.py` | 검사 결과를 예비 라벨에 적용(제외·삭제·합치기·종류 바꾸기·가는 선 제거), 새 폴더로 출력. `--fixes` 로 목록 json 지정 | train |
 | `objlabel.py` | 마스크 색으로 물건 이름 붙이기(구긴 종이·주스팩·접은 비닐·주황 봉지·초코파이·요구르트병·흰 컵) + 애매한 것 확인 시트 | train |
 | `build_obj_dataset.py` | 물건 이름으로 데이터셋 다시 만들기: `--scheme obj7 / cls4(초코파이=other) / cls3` | train |
+| `single_prelabel.py` | 물건 하나짜리 세션 예비 라벨 (예측 마스크를 합쳐 그 물건으로) + 검수 시트 | train |
+| `merge_single.py` | 그 세션을 검수 목록 반영해 기존 데이터셋에 장면 단위로 합침, 물건 표에 줄 추가 | train |
+| `act_eval.py` | 행동 단위 평가: 물건마다 맞는 시트로 가는지 / 초코파이를 안 잡는지 / 헛것 (체계가 달라도 비교 가능) | train |
+| `exp_seg_obj.sh` | 라벨 체계 비교 실험 (v5bv_c3/c4/o7) | train |
 | `frames_from_video.py` | 손목 카메라 녹화 영상 → 학습용 프레임 (간격·차이 기준으로 비슷한 장면 빼기, 프레임별 자세 csv) | train |
 | `prelabel_boxedge.py` | 예비 라벨에서 박스 경계에 잘린 직선 변(번짐) 찾기 | train |
 | `stress_eval.py` | 조명·색온도·흐림·잡음·그림자로 바꾼 사진에서 점수 하락 | train |
@@ -98,4 +102,6 @@ python apply.py --raw raw_v1b --out raw_v2 --cands mine_v1/cands.json --accept <
 | `object_counts_v5b.md` (+`objcount.py`, `vinyl3.py`) | v5b 물건별 마스크 수: 주황 과자 봉지 약 115, 투명 비닐 약 260, 초코파이 약 475 (대상 아님) |
 | `object_counts_all.md` (+`allcount.py`) | 모은 데이터 전체 2,709장 물건별 수: 주황 봉지 약 345 (12/12 약 190), 투명 비닐 약 335 (평가 환경 0) |
 | `object_labels_v5b.md` (+`objects_v5b.csv`, `objlabel_fix_v5b.json`) | v5b 마스크 2,558개에 물건 이름 (526개 눈으로 확인, 94개 수정), obj7·cls4 데이터셋 |
+| `vinyl_session_20261212_150843.md` (+`fix_vinyl_1212.json`, `vinyl_1212_prelabel_sheet01.jpg`) | 평가 환경 접은 비닐 196장: 189장 사용(비닐 보임 113, 빈 사진 76), `dataset_seg_v5bv` |
+| `exp_obj_design.md` | 실험 설계: 라벨 체계 cls3/cls4/obj7 비교, 행동 단위 평가(`act_eval.py`) |
 | `capture_plan_v5c.md` | 평가 환경 추가 촬영: 접은 비닐 1순위, 주황 봉지+초코파이 붙이기 (낮은 높이·색지 위는 필요 없어 뺌) |

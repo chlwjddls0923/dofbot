@@ -10,7 +10,7 @@
   cls4 : paper / vinyl(접은 비닐·주황 봉지) / plastic / other(초코파이 = 잡지 않음)
   cls3 : 원래와 같은 paper / vinyl / plastic (초코파이도 vinyl)
 """
-import argparse, csv, json, os, collections
+import argparse, csv, json, os, collections, shutil
 
 OBJ = ['PA', 'JC', 'TV', 'OR', 'CP', 'YB', 'CU']
 OBJ_NAME = dict(PA='crumpled_paper', JC='juice_carton', TV='folded_vinyl', OR='orange_snack',
@@ -24,16 +24,18 @@ SCHEME = {
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--src', required=True); ap.add_argument('--auto', required=True)
-    ap.add_argument('--fix', required=True); ap.add_argument('--scheme', choices=SCHEME, required=True)
+    ap.add_argument('--src', required=True); ap.add_argument('--auto')
+    ap.add_argument('--fix'); ap.add_argument('--objects', help='물건 이름이 이미 정해진 표 (obj 열). --auto/--fix 대신'); ap.add_argument('--scheme', choices=SCHEME, required=True)
     ap.add_argument('--out', required=True); ap.add_argument('--objects-out')
     a = ap.parse_args()
-    fix = {i: o for o, ids in json.load(open(a.fix)).items() if not o.startswith('_') for i in ids}
-    rows = list(csv.DictReader(open(a.auto)))
-    obj = {}
-    for r in rows:
-        r['obj'] = fix.get(int(r['id']), r['auto']); r['fixed'] = int(int(r['id']) in fix)
-        obj[(r['split'], r['name'], int(r['idx']))] = r['obj']
+    if a.objects:
+        rows = list(csv.DictReader(open(a.objects)))
+    else:
+        fix = {i: o for o, ids in json.load(open(a.fix)).items() if not o.startswith('_') for i in ids}
+        rows = list(csv.DictReader(open(a.auto)))
+        for r in rows:
+            r['obj'] = fix.get(int(r['id']), r['auto']); r['fixed'] = int(int(r['id']) in fix)
+    obj = {(r['split'], r['name'], int(r['idx'])): r['obj'] for r in rows}
     if a.objects_out:
         with open(a.objects_out, 'w', newline='') as f:
             keep = ['id', 'split', 'name', 'idx', 'cls', 'auto', 'review', 'fixed', 'obj']
@@ -41,10 +43,15 @@ def main():
     names, cmap = SCHEME[a.scheme]
     cnt = collections.Counter()
     for sp in ('train', 'val', 'test'):
-        os.makedirs(f'{a.out}/{sp}/labels', exist_ok=True)
-        img_link = f'{a.out}/{sp}/images'
-        if not os.path.exists(img_link):
-            os.symlink(os.path.abspath(f'{a.src}/{sp}/images'), img_link)
+        os.makedirs(f'{a.out}/{sp}/labels', exist_ok=True); os.makedirs(f'{a.out}/{sp}/images', exist_ok=True)
+        # 사진은 하드링크(실제 파일)로 둔다. 폴더 심볼릭 링크로 두면 ultralytics 가 링크를 따라가
+        # 원본 폴더 옆의 labels(옛 3종 라벨)를 읽는다 (12/12 v5b_c4 첫 학습이 이것 때문에 무효)
+        for fn in os.listdir(f'{a.src}/{sp}/images'):
+            dst = f'{a.out}/{sp}/images/{fn}'
+            if not os.path.exists(dst):
+                srcf = os.path.realpath(f'{a.src}/{sp}/images/{fn}')
+                try: os.link(srcf, dst)
+                except OSError: shutil.copy2(srcf, dst)
         for fn in sorted(os.listdir(f'{a.src}/{sp}/labels')):
             n = fn[:-4]; out = []
             for k, l in enumerate(open(f'{a.src}/{sp}/labels/{fn}').read().split('\n')):
@@ -59,7 +66,7 @@ def main():
     if os.path.exists(f'{a.src}/split.json'):
         os.system(f'cp {a.src}/split.json {a.out}/')
     print(a.scheme, {sp: {n: cnt[(sp, n)] for n in names} for sp in ('train', 'val', 'test')})
-    print('물건별', collections.Counter(r['obj'] for r in rows), '고친 것', sum(r['fixed'] for r in rows))
+    print('물건별', collections.Counter(r['obj'] for r in rows), '고친 것', sum(int(r['fixed']) for r in rows))
 
 
 if __name__ == '__main__':
