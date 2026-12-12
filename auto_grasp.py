@@ -175,7 +175,15 @@ SHAPE_MIN_COVER = 0.35       # 상자 안 윤곽이 상자 면적의 이보다 �
 class YoloDetector:
     def __init__(self, path, conf=YOLO_CONF):
         from ultralytics import YOLO
-        self.m = YOLO(path, task='detect')
+        # 분할(seg) 모델 NCNN을 task='detect'로 열면 마스크 계수를 종류로 읽어 엉뚱한 상자가 나옴 (12/12 확인)
+        # → NCNN 폴더의 metadata.yaml에 적힌 task로 연다. 상자·종류·신뢰도만 쓰는 것은 같다
+        task = 'detect'
+        meta = os.path.join(path, 'metadata.yaml')
+        if os.path.isfile(meta):
+            for line in open(meta):
+                if line.startswith('task:'):
+                    task = line.split(':', 1)[1].strip()
+        self.m = YOLO(path, task=task)
         self.conf = conf
         # NCNN은 변환할 때 입력 크기가 고정됨 (train/export_ncnn.py: 480x640_ncnn_model)
         self.imgsz = (480, 640) if 'ncnn' in path else 640
