@@ -1,52 +1,56 @@
 #!/usr/bin/env bash
 # exp_seg_follow.sh — 라벨 체계 비교 뒤 후속 실험 (records/exp_follow_design.md)
 #   cd train && SCH=cls4 TAG=c4 setsid nohup bash label/exp_seg_follow.sh > logs/exp_seg_follow.out 2>&1 < /dev/null &
-# SCH: 고른 체계 데이터셋 이름 (cls4 / obj7), TAG: 모델 이름 꼬리 (c4 / o7), EVAL_SCH: act_eval 체계 (cls4 / obj7)
-# 모두 v5a_base 에서 시작, BASE 설정 같음, 150 epoch / patience 50. 바꾸는 것만 다름
+# SCH: 고른 체계 (cls3 / cls4 / obj7), TAG: 모델 이름 꼬리 (c3 / c4 / o7), EVAL_SCH: act_eval 체계 (기본 SCH)
+# 설정(데이터셋 이름, 평가 환경 접두어, 결과 폴더)은 exp_config.sh. 기준 모델 ${V}_$TAG 는 exp_seg_obj.sh 가 만든 것
+# 모두 v5a_base 에서 시작, BASE 설정 같음, $EPOCHS epoch / patience $PATIENCE. 바꾸는 것만 다름
 set -uo pipefail
 source "$(dirname "$0")/../env.sh"
+source "$(dirname "$0")/exp_config.sh"
 SCH=${SCH:?}; TAG=${TAG:?}; EVAL_SCH=${EVAL_SCH:-$SCH}
-BASE="imgsz=640 batch=16 workers=8 cache=ram device=0 hsv_h=0.015 hsv_s=0.5 hsv_v=0.4 degrees=10 translate=0.1 scale=0.3 fliplr=0.5 flipud=0.0 mosaic=1.0 close_mosaic=10"
-START="$ROOT/runs/v5a_base/weights/best.pt"
-DS="$ROOT/dataset_seg_v5bv_$SCH"; V="$ROOT/variants_$SCH"; OBJS="$ROOT/label/objects_v5bv.csv"
+if [ "$SCH" = cls3 ]; then DS="$DS3"; else DS="${DS3}_$SCH"; fi
+VAR="$ROOT/variants_${V}_$SCH"
+echo "설정: V=$V SCH=$SCH TAG=$TAG EPOCHS=$EPOCHS RUNS=$RUNS"
 
-python label/make_variants.py --ds "$DS" --objects $OBJS --split-json "$ROOT/dataset_seg_v5b/split.json" \
-  --single-pred /data/dofbot/labeling/vinyl_1212/pre/pred.csv --out "$V"
+SP=""; for p in $SINGLES; do SP="$SP --single-pred $p"; done
+python label/make_variants.py --ds "$DS" --objects $OBJS --split-json "$ROOT/dataset_seg_v5b/split.json" $SP --out "$VAR"
 
 run() {   # 이름 data.yaml seed
   local name=$1 data=$2 seed=$3
-  [ -f "$ROOT/runs/$name/weights/best.pt" ] && { echo "건너뜀: $name"; return; }
+  [ -f "$RUNS/$name/weights/best.pt" ] && { echo "건너뜀: $name"; return; }
   echo "=== $name  $(date)"
-  yolo segment train model=$START data="$data" epochs=150 patience=50 seed=$seed $BASE \
-       project="$ROOT/runs" name=$name exist_ok=True > "logs/$name.log" 2>&1
-  grep -a -o "Scanning [^ ]*labels" "logs/$name.log" | sort -u
+  yolo segment train model=$START data="$data" epochs=$EPOCHS patience=$PATIENCE seed=$seed $BASE \
+       project="$RUNS" name=$name exist_ok=True > "$LOGS/$name.log" 2>&1
+  grep -a -o "Scanning [^ ]*labels" "$LOGS/$name.log" | sort -u
 }
-run v5bv_${TAG}_s1     "$DS/data.yaml" 1          # seed 반복
-run v5bv_${TAG}_s2     "$DS/data.yaml" 2
-run v5bv_${TAG}_sub25  "$V/sub25.yaml" 0          # 서브샘플링 (학습 곡선)
-run v5bv_${TAG}_sub50  "$V/sub50.yaml" 0
-run v5bv_${TAG}_sub75  "$V/sub75.yaml" 0
-run v5bv_${TAG}_over2  "$V/over2.yaml" 0          # 주황 봉지·접은 비닐 사진 반복
-run v5bv_${TAG}_over3  "$V/over3.yaml" 0
-run v5bv_${TAG}_color  "$V/color_ds/data.yaml" 0  # 색온도 변화
+B=${V}_${TAG}
+run ${B}_s1     "$DS/data.yaml" 1          # seed 반복
+run ${B}_s2     "$DS/data.yaml" 2
+run ${B}_sub25  "$VAR/sub25.yaml" 0        # 서브샘플링 (학습 곡선)
+run ${B}_sub50  "$VAR/sub50.yaml" 0
+run ${B}_sub75  "$VAR/sub75.yaml" 0
+run ${B}_over2  "$VAR/over2.yaml" 0        # 주황 봉지·접은 비닐 사진 반복
+run ${B}_over3  "$VAR/over3.yaml" 0
+run ${B}_color  "$VAR/color_ds/data.yaml" 0  # 색온도 변화
 
 M=""
-for n in v5bv_${TAG} v5bv_${TAG}_s1 v5bv_${TAG}_s2 v5bv_${TAG}_sub25 v5bv_${TAG}_sub50 v5bv_${TAG}_sub75 v5bv_${TAG}_over2 v5bv_${TAG}_over3 v5bv_${TAG}_color; do
-  M="$M --model $n:$EVAL_SCH:$ROOT/runs/$n/weights/best.pt"
+for n in $B ${B}_s1 ${B}_s2 ${B}_sub25 ${B}_sub50 ${B}_sub75 ${B}_over2 ${B}_over3 ${B}_color; do
+  M="$M --model $n:$EVAL_SCH:$RUNS/$n/weights/best.pt"
 done
 echo "=== 행동 단위 평가: val 전체 conf 0.4 $(date)"
-python label/act_eval.py --objects $OBJS --ds "$ROOT/dataset_seg_v5bv" --split val --conf 0.4 $M --out logs/act_follow_val.csv
-echo "=== 행동 단위 평가: val 평가 환경 접은 비닐 (v1212b) conf 0.4"
-python label/act_eval.py --objects $OBJS --ds "$ROOT/dataset_seg_v5bv" --split val --conf 0.4 --prefix v1212b $M --out logs/act_follow_v1212b.csv
+python label/act_eval.py --objects $OBJS --ds "$DS3" --split val --conf 0.4 $M --out "$LOGS/act_follow_${B}_val.csv"
+echo "=== 행동 단위 평가: val 평가 환경 사진 ($ENVPFX) conf 0.4"
+python label/act_eval.py --objects $OBJS --ds "$DS3" --split val --conf 0.4 --prefix "$ENVPFX" $M --out "$LOGS/act_follow_${B}_env.csv"
 echo "=== 종류별 mAP (val)"
-for n in v5bv_${TAG}_s1 v5bv_${TAG}_s2 v5bv_${TAG}_sub25 v5bv_${TAG}_sub50 v5bv_${TAG}_sub75 v5bv_${TAG}_over2 v5bv_${TAG}_over3 v5bv_${TAG}_color; do
+for n in ${B}_s1 ${B}_s2 ${B}_sub25 ${B}_sub50 ${B}_sub75 ${B}_over2 ${B}_over3 ${B}_color; do
   echo "--- $n"
-  yolo segment val model="$ROOT/runs/$n/weights/best.pt" data="$DS/data.yaml" split=val imgsz=640 batch=16 \
-       project="$ROOT/runs/eval" name=${n}_val exist_ok=True 2>&1 | grep -E "^\s+all" | tail -1
+  yolo segment val model="$RUNS/$n/weights/best.pt" data="$DS/data.yaml" split=val imgsz=640 batch=16 \
+       project="$RUNS/eval" name=${n}_val exist_ok=True 2>&1 | grep -E "^\s+all" | tail -1
 done
 echo "=== 스트레스 시험 (val, 조명·흐림 등) $(date)"
-python label/stress_eval.py --model "$ROOT/runs/v5bv_c3/weights/best.pt" --data "$ROOT/dataset_seg_v5bv/data.yaml" --out stress/v5bv_c3 2>&1 | tail -14
-for n in v5bv_${TAG} v5bv_${TAG}_color; do
-  python label/stress_eval.py --model "$ROOT/runs/$n/weights/best.pt" --data "$DS/data.yaml" --out "stress/$n" 2>&1 | tail -14
+python label/stress_eval.py --model "$RUNS/${V}_c3/weights/best.pt" --data "$DS3/data.yaml" --out "$STRESS/${V}_c3" 2>&1 | tail -14
+for n in $B ${B}_color; do
+  [ "$n" = "${V}_c3" ] && continue
+  python label/stress_eval.py --model "$RUNS/$n/weights/best.pt" --data "$DS/data.yaml" --out "$STRESS/$n" 2>&1 | tail -14
 done
 echo "=== 끝 $(date)"

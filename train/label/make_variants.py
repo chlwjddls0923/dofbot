@@ -25,12 +25,16 @@ def write_yaml(path, train, ds):
 
 def main():
     ap = argparse.ArgumentParser()
-    for k in ('ds', 'objects', 'split-json', 'single-pred', 'out'): ap.add_argument('--' + k, required=True)
+    for k in ('ds', 'objects', 'split-json', 'out'): ap.add_argument('--' + k, required=True)
+    ap.add_argument('--single-pred', action='append', required=True, help='물건 하나짜리 세션 pred.csv (여러 번 가능)')
     a = ap.parse_args(); os.makedirs(a.out, exist_ok=True)
     ds = os.path.abspath(a.ds); timg = f'{ds}/train/images'
     names = sorted(f[:-4] for f in os.listdir(timg))
     grp = {it['name']: it['from'] for it in json.load(open(a.split_json))['items']}
-    for r in csv.DictReader(open(a.single_pred)): grp[r['name']] = f"v1212b_s{r['scene']}"
+    for sp in a.single_pred:   # 그룹 = 세션 접두어 + 장면 (예: v1212b_s5, s1212k_s3)
+        for r in csv.DictReader(open(sp)): grp[r['name']] = f"{r['name'].split('__')[0]}_s{r['scene']}"
+    for n in names:   # 영상 프레임(<접두어>__<영상>_f<프레임>)은 영상 하나를 한 그룹으로
+        if n not in grp and '__' in n and '_f' in n: grp[n] = n.rsplit('_f', 1)[0]
     G = collections.defaultdict(list)
     for n in names: G[grp.get(n, n)].append(n)
     info = {'train_images': len(names), 'groups': len(G)}
