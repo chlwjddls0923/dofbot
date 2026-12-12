@@ -94,3 +94,4 @@ python apply.py --raw raw_v1b --out raw_v2 --cands mine_v1/cands.json --accept <
 | `results_seg_v5b.md` (+`v5b_vs_v5a_hard1/2.jpg`) | v5b_base 결과: val mAP는 v5a_base와 같음(편향 주의), 하얀 컵 오분류는 줄어 v5b_base 채택 |
 | `video_session_20261212_141455_check.md` (+`video_1212_new_wrapper.jpg`) | 12/12 영상 20개 확인: 조명은 어제와 같음, 구긴 주황 과자 봉지가 새로 나옴, 투명 비닐 안 보임 |
 | `object_counts_v5b.md` (+`objcount.py`, `vinyl3.py`) | v5b 물건별 마스크 수: 주황 과자 봉지 약 115, 투명 비닐 약 260, 초코파이 약 475 (대상 아님) |
+| `capture_plan_v5c.md` | 평가 환경 추가 촬영: 접은 비닐 1순위, 주황 봉지+초코파이 붙이기, 낮은 높이, 색지 위 |
