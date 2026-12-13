@@ -41,6 +41,10 @@ DEFAULT_BINS = {
 DROP_ABOVE = 2.0       # 잡은 높이보다 이만큼 위에서 놓음 (cm)
 DROP_OPEN = 60         # 놓을 때 그리퍼 각도 (수거 위치엔 옆 물체가 없으니 넉넉히, 10이 최대)
 BASE_MS_PER_DEG = 8    # 1번을 돌릴 때 1도당 시간 (ms). 12/11 12 → 8 (속도 올림)
+CARRY_Z = 13.0         # 나르는 높이 (모델 cm, 판 위 약 14cm). 12/13 사용자: "옮길 때 다른 물체를 건드려 원래 위치에서 달라져"
+                       #   (예전: 잡은 거리의 hover_z = 8cm, 판 위 약 9cm 에서 1번을 돌림 → 매달린 물체가 옆 물체를 침)
+CARRY_R = 18.0         # 이 거리로 와서 1번을 돌림 (팔이 가장 높이 올라가는 거리: 18cm 에서 13cm 까지)
+CARRY_MIN_A4 = 120     # 나를 때 그리퍼 방향이 이보다 눕지 않게 (180 = 아래, 90 = 앞)
 
 
 def load_bins():
@@ -61,12 +65,23 @@ def drop_z(r, grip_z):
     raise Unreachable(f'거리 {r}cm: 놓을 높이에 팔이 닿지 않음')
 
 
+def carry_z(r, want=CARRY_Z):
+    """r 에서 그리퍼가 CARRY_MIN_A4 보다 눕지 않고 올라가는 가장 높은 높이 (want 이하, 0.5cm 단위)."""
+    z = want
+    while z > HOVER_Z:
+        s = ik(r, z)
+        if s and s[1] >= CARRY_MIN_A4:
+            return z
+        z -= 0.5
+    return hover_z(r)
+
+
 def plan_place(res, b):
     """놓기 계획과 예상 시간(초)."""
     zb = b['drop_z'] if 'drop_z' in b else drop_z(b['r'], res['grip_z'])   # 실측 놓는 높이가 있으면 그것
-    carry = hover_z(b['r'])
+    carry = carry_z(b['r'])
     turn_ms = max(600, int(abs(b['base'] - res['base']) * BASE_MS_PER_DEG))
-    steps = [turn_ms, 800, 500, 400, 500]
+    steps = [500, 500, turn_ms, 700, 500, 400, 500]
     return {'drop_z': zb, 'carry_z': carry, 'turn_ms': turn_ms,
             'seconds': round(sum(s / 1000 + SETTLE_S for s in steps), 1)}
 
@@ -79,8 +94,11 @@ def place(arm, res, cls, bins, log=print):
     p = plan_place(res, b)
     w, c = res['wrist'], res['close']
     log(f"{cls} → {b.get('color', '')} 수거 위치 (1번 {b['base']}, {b['r']}cm), 놓는 높이 {p['drop_z']}cm")
-    move(arm, b['base'], res['r'], hover_z(res['r']), w, c, p['turn_ms'])     # 들어올린 채 방향만 돌림
-    move(arm, b['base'], b['r'], p['carry_z'], w, c, 800)                     # 수거 위치 위로
+    move(arm, res['base'], res['r'], carry_z(res['r']), w, c, 500)           # 잡은 자리에서 위로
+    zt = carry_z(CARRY_R)
+    move(arm, res['base'], CARRY_R, zt, w, c, 500)                            # 높이 든 채 나르는 거리로
+    move(arm, b['base'], CARRY_R, zt, w, c, p['turn_ms'])                     # 높이 든 채 방향 돌림
+    move(arm, b['base'], b['r'], p['carry_z'], w, c, 700)                     # 수거 위치 위로
     move(arm, b['base'], b['r'], p['drop_z'], w, c, 500)                      # 내리기
     cmd, _ = move(arm, b['base'], b['r'], p['drop_z'], w, DROP_OPEN, 400)     # 놓기
     log('그리퍼 열어 놓음')
