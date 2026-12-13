@@ -67,7 +67,9 @@ GRIP_CLOSE_MS = 800   # 닫기 명령 시간 (활짝 → 끝까지 약 0.8초)
 GRIP_POLL_S = 0.04    # 닫는 동안 그리퍼 각도를 읽는 간격
 GRIP_STALL_S = 0.12   # 이 시간 동안 GRIP_STALL_MOVE 도 미만으로 움직이면 물체에 걸린 것 (빈 그리퍼는 이 사이 약 24도 움직임)
 GRIP_STALL_MOVE = 6   # 비닐처럼 눌리며 천천히 닫히는 것(초당 30도 안팎)도 걸린 것으로 봄 → 명령을 낮춘 뒤 HOLD_EXTRA 안에서만 더 눌림
-GRIP_SETTLE_S = 0.5   # 명령을 낮춘 뒤 그리퍼가 멈출 때까지 최대 이만큼 지켜봄 (잡힘 판정에 쓸 각도)
+GRIP_SETTLE_S = 0.25  # 걸린 뒤 이 시간 동안 1도 넘게 안 움직이면 멈춘 것 (잡힘 판정에 쓸 각도)
+GRIP_FOLLOW_S = 2.0   # 걸린 뒤 눌리는 물체를 따라 닫는 최대 시간
+GRIP_CATCH_DEG = 5    # 그리퍼가 명령의 이만큼 안까지 따라오면 명령을 (지금 각도 + hold) 로 다시 올림
 
 # 12/13 책상 높이 실측 (tools/probe_table.py → table_floor.json): 모델 높이로 책상이 거리마다 -2.3 ~ -3.5 (코드는 -4 로 가정)
 #   → MIN_Z(-5) 까지 내려가면 책상을 1~2.5cm 밀어붙임. 표가 있으면 '책상 - FLOOR_MARGIN' 보다 낮게는 명령하지 않음
@@ -169,18 +171,30 @@ def close_grip(arm, q5, close, log=print, hold=None):
         final = int(stalled + hold)
         arm.write6([*q5, final], 100)
         log(f'닫다가 {stalled}도에서 걸림 ({hist[-1][0]:.2f}초) → 명령 {close} → {final} 로 낮춤 (+{hold})')
-    # 낮춘 명령 안에서 더 눌리는 물체(비닐)는 조금 더 닫힘 → 멈출 때까지 봄 (잡힘 판정에 씀)
+    # 눌리는 물체는 낮춘 명령 쪽으로 계속 닫힘 → 명령에 따라붙으면 (지금 각도 + hold) 로 다시 올려 줌 (close 까지).
+    #   12/13 사용자: 힘없는 투명 비닐은 끝까지 닫혀야 잡힘 (run1 2라운드: 107 에서 걸린 뒤 132 로 낮춤 → 들어올리다 빠짐).
+    #   명령과 실제의 차이는 늘 hold 이하라 끝까지 밀어도 최대 힘으로 갈지 않음. 단단한 물체는 안 닫히므로 걸린 각도 + hold 에 머묾
     g0 = hist[-1][1] if hist else None
-    t1 = time.time()
-    while time.time() - t1 < GRIP_SETTLE_S:
-        time.sleep(0.1)
+    g_ref = g0                                                 # 마지막으로 움직였다고 본 각도 (천천히 눌려도 쌓이면 움직임)
+    t1, t_move = time.time(), time.time()
+    while time.time() - t1 < GRIP_FOLLOW_S:
+        time.sleep(GRIP_POLL_S)
         g1 = arm.read_joint(6)
         if g1 is None:
             continue
-        if g0 is not None and abs(g1 - g0) <= 1:
-            g0 = g1
-            break
+        now = time.time()
+        if g_ref is None or abs(g1 - g_ref) > 1:
+            t_move, g_ref = now, g1
         g0 = g1
+        if final < close and g1 >= final - GRIP_CATCH_DEG:
+            final = int(min(close, g1 + hold))
+            arm.write6([*q5, final], 100)
+            hist.append((round(now - t0, 3), g1, final))      # (시각, 각도, 새 명령)
+            t_move, g_ref = now, g1
+        elif now - t_move >= GRIP_SETTLE_S:
+            break                                              # 이만큼 안 움직이면 멈춘 것
+    if stalled is not None and final > int(stalled + hold):
+        log(f'눌리는 물체라 따라 닫음: 명령 → {final}, 그리퍼 {g0}')
     return cmd, stalled, g0, final, hist
 
 

@@ -42,7 +42,7 @@ def main():
                                                       hold=args.hold)
         print(f'  닫기 {cmd[5]}: ' + (f'{stalled}도에서 걸림' if stalled is not None else '끝까지 닫힘')
               + f', 멈춘 뒤 {g0}, 쥐는 명령 {final} (차이 {final - g0 if g0 is not None else "?"}도)', flush=True)
-        print('  읽은 각도: ' + ' '.join(f'{t:.2f}s:{g}' for t, g in hist), flush=True)
+        print('  읽은 각도(→새 명령): ' + ' '.join(f'{h[0]:.2f}s:{h[1]}' + (f'→{h[2]}' if len(h) > 2 else '') for h in hist), flush=True)
         t0 = time.time()
         while time.time() - t0 < args.secs:
             time.sleep(0.5)
