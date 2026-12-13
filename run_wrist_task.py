@@ -49,6 +49,7 @@ BIN_MARGIN_CM = 2.0           # 색종이 가장자리 밖으로 이만큼까지
 MAX_ROUNDS = 30               # 무한 반복 방지 (물체가 보이면 계속 시도하므로 못 잡는 물체가 남으면 여기서 멈춤)
 TIME_LIMIT = 60.0
 EDGE_KEEP_PX = 80             # 가운데에서 이만큼 안의 물체는 끝에 걸쳐도 유지 (가운데로 맞춘 큰 물체)
+GIVE_UP_N = 4                 # 같은 자리(종류 무관)에서 실패가 이만큼 쌓이면 포기 (12/13 task12_i: 같은 물체를 9라운드 쫓음)
 NEVER_RECHECK_ROUNDS = 5      # '못 잡는 자리·방향'으로 건너뛴 물체는 이만큼 라운드가 지나면 다시 계획해 봄 (그사이 밀리거나 돌아갔을 수 있음)
 SHADOW_DEG = 25               # 화면 끝에 걸친 조각이, 잘린 쪽으로 이 각도 안에 있는 '못 잡는 물체'의 일부라고 봄
                               # (12/12: 건너뛴 병의 끝 조각이 옆 사진에 걸쳐 보여 5라운드를 쫓음)
@@ -103,14 +104,19 @@ def obj_xy(o, base, table):
 
 
 def in_bin(xy, bins):
+    """색종이 가운데(r) 둘레 또는 놓는 곳(drop_r) 둘레 (반변 + BIN_MARGIN_CM) 안이면 그 종류 = 이미 놓은 물체.
+    12/13 task12_i: 빨강 가운데를 32.8 로 옮기자 색종이 범위가 28.3cm 부터가 됨. 앞서 놓아 색종이 앞 가장자리에
+    걸쳐 누운 요구르트병(앞 끝 26.7~29.0cm)이 화면 끝에서는 밖, 가운데 쪽에서는 안으로 계산돼
+    '가운데로 맞추다가 놓침'을 4~12라운드 반복 → 놓는 곳 둘레도 색종이 위로 봄."""
     for name, p in bins.items():
-        cx, cy = p['r'] * math.cos(math.radians(p['base'])), p['r'] * math.sin(math.radians(p['base']))
         t = -math.radians(p.get('rot', 0))
-        dx, dy = xy[0] - cx, xy[1] - cy
-        u, v = dx * math.cos(t) - dy * math.sin(t), dx * math.sin(t) + dy * math.cos(t)
         half = p['side'] / 2 + BIN_MARGIN_CM
-        if abs(u) <= half and abs(v) <= half:
-            return name
+        for r0 in {p['r'], p.get('drop_r', p['r'])}:
+            cx, cy = r0 * math.cos(math.radians(p['base'])), r0 * math.sin(math.radians(p['base']))
+            dx, dy = xy[0] - cx, xy[1] - cy
+            u, v = dx * math.cos(t) - dy * math.sin(t), dx * math.sin(t) + dy * math.cos(t)
+            if abs(u) <= half and abs(v) <= half:
+                return name
     return None
 
 
@@ -177,6 +183,11 @@ def run(args):
 
     now = {'k': 0}
 
+    def near_spot(xy, pred):
+        """종류와 상관없이 SAME_SPOT_CM 안의 기록 중 pred 를 만족하는 것이 있나 (화면 끝에서는 종류가 자주 바뀜:
+        12/13 task12_i 같은 요구르트병이 plastic·paper·vinyl 로 나옴)."""
+        return any(pred(s) and math.dist(s['xy'], xy) < SAME_SPOT_CM for s in spots.items)
+
     def why_not(o, base):
         """이 물체를 고르지 않는 이유 (고를 수 있으면 None): 색종이 위 물체(이미 놓은 것), 못 잡는 자세로 놓인 물체."""
         if o.get('name') in SKIP_CLS:
@@ -184,6 +195,10 @@ def run(args):
         xy = obj_xy(o, base, table)
         if in_bin(xy, bins):
             return '색종이 위 (이미 놓은 물체)'
+        if near_spot(xy, lambda s: s.get('bin')):
+            return '색종이 위 (가운데로 맞춰 보니 색종이 위로 계산된 물체)'
+        if near_spot(xy, lambda s: s['n'] >= GIVE_UP_N):
+            return f'같은 자리에서 {GIVE_UP_N}번 실패해서 포기'
         never = [s for s in spots.items if s.get('never') and now['k'] - s['never'] < NEVER_RECHECK_ROUNDS]
         s0 = spots.find(o.get('name'), xy)
         if s0 in never:
@@ -227,7 +242,7 @@ def run(args):
                     continue
                 # ㄹ 둘러보기는 한 바퀴가 두 줄(14칸)이고 판 대부분을 두 번씩 봄 → 한 바퀴에 없으면 끝
                 # (12/13 사용자: "다 옮겼는데 왜 계속 움직이지" — 예전엔 한 줄을 두 번 돌고 끝냄)
-                never_left = [s for s in spots.items if s.get('never')]
+                never_left = [s for s in spots.items if s.get('never') and s['n'] < GIVE_UP_N]   # 포기한 물체는 다시 안 봄
                 if never_left and empty <= 3:
                     # 12/13 사용자: "아직 3개나 남았는데?" → 건너뛴 물체가 남아 있으면 끝내지 않고 바로 다시 시도
                     for s in never_left:
@@ -263,6 +278,12 @@ def run(args):
                     print('  먼 줄에서 화면 아래로 잘렸는데 가까운 줄에서 같은 물체를 못 찾음 → 먼 줄 사진으로 계획')
             if fwd:
                 print(f'  먼 줄(앞 보기 자세, 카메라 {ag.FWD_DR:.1f}cm 앞)에서 찾음 → 거리에 {ag.FWD_DR:.1f}cm 더해 계산')
+            if obj.get('lost') and '색종이 위' in (obj.get('lost_why') or ''):
+                # 가운데로 돌려 보니 같은 물체가 색종이 위로 계산됨 = 이미 놓은 물체 (화면 끝에서는 위치가 덜 정확)
+                s = spots.fail(obj.get('name'), obj_xy(obj, base, table), 0)
+                s['bin'] = True
+                print(f"  가운데로 돌려 보니 {obj['lost_why']} → 이미 놓은 물체로 보고 다음부터 고르지 않음")
+                continue
             if obj.get('lost'):                           # 가운데로 맞추다 놓침 → 이 물체는 한 번 실패로 적고 다음 물체로
                 n = spots.fail(obj.get('name'), obj_xy(obj, base, table), 1)['n']
                 print(f'  이 물체 실패 {n}번 → 다른 물체부터')
@@ -440,7 +461,11 @@ def run(args):
         robot.close()
         log.finish(outcome)
         for s in spots.items:
-            if s.get('never'):
+            if s.get('bin'):
+                print(f"  가운데로 맞춰 보니 색종이 위였던 물체: {s['cls']} 대략 ({s['xy'][0]:.0f}, {s['xy'][1]:.0f})cm")
+            elif s['n'] >= GIVE_UP_N:
+                print(f"  {GIVE_UP_N}번 넘게 실패해서 포기한 물체: {s['cls']} 대략 ({s['xy'][0]:.0f}, {s['xy'][1]:.0f})cm, 실패 {s['n']}번")
+            elif s.get('never'):
                 print(f"  못 잡는 자리·방향이라 건너뛴 물체: {s['cls']} 대략 ({s['xy'][0]:.0f}, {s['xy'][1]:.0f})cm, {s.get('why', '')}")
             elif s['n'] >= MAX_TRY:
                 print(f"  여러 번 실패한 물체: {s['cls']} 대략 ({s['xy'][0]:.0f}, {s['xy'][1]:.0f})cm, 실패 {s['n']}번")

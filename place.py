@@ -77,13 +77,23 @@ def carry_z(r, want=CARRY_Z):
 
 
 def plan_place(res, b):
-    """놓기 계획과 예상 시간(초)."""
-    zb = b['drop_z'] if 'drop_z' in b else drop_z(b['r'], res['grip_z'])   # 실측 놓는 높이가 있으면 그것
-    carry = carry_z(b['r'])
+    """놓기 계획과 예상 시간(초).
+    r: 놓는 거리 = drop_r (없으면 r). 12/13: r 은 색종이 가운데('이미 놓은 물체' 판단), 팔은 약 30.5cm 까지만 놓을 수 있어 drop_r 을 따로 둠
+    drop_z: 그 거리에서 팔이 닿는 가장 낮은 높이 (drop_z 이상, 0.5cm 씩 올려 봄)"""
+    r = b.get('drop_r', b['r'])
+    zb = b['drop_z'] if 'drop_z' in b else drop_z(r, res['grip_z'])   # 실측 놓는 높이가 있으면 그것
+    while ik(r, zb) is None:
+        zb += 0.5
+        if zb > CARRY_Z:
+            raise Unreachable(f'놓는 거리 {r}cm 에 팔이 닿지 않음')
+    carry = max(carry_z(r), zb)
     turn_ms = max(600, int(abs(b['base'] - res['base']) * BASE_MS_PER_DEG))
     steps = [500, 500, turn_ms, 700, 500, 400, 500]
-    return {'drop_z': zb, 'carry_z': carry, 'turn_ms': turn_ms,
+    return {'r': r, 'drop_z': zb, 'carry_z': carry, 'turn_ms': turn_ms,
             'seconds': round(sum(s / 1000 + SETTLE_S for s in steps), 1)}
+
+
+HOLD_SOFT, HOLD_HARD = 2, 4      # 나르는 동안 그리퍼 명령 = 실제 각도 + 이만큼 (비닐·종이 / 플라스틱)
 
 
 def place(arm, res, cls, bins, log=print):
@@ -92,17 +102,43 @@ def place(arm, res, cls, bins, log=print):
         raise KeyError(f'수거 위치가 없는 종류: {cls} (bins: {list(bins)})')
     b = bins[cls]
     p = plan_place(res, b)
-    w, c = res['wrist'], res['close']
-    log(f"{cls} → {b.get('color', '')} 수거 위치 (1번 {b['base']}, {b['r']}cm), 놓는 높이 {p['drop_z']}cm")
-    move(arm, res['base'], res['r'], carry_z(res['r']), w, c, 500)           # 잡은 자리에서 위로
+    w, c0 = res['wrist'], res['close']
+    # 12/13 사용자: "들어 올려서 물체를 둘 때까지 소리 … 이동 과정에서도 요청 보낸 각도만큼 더 닫으려 해서"
+    #   (task12_i 1라운드 비닐: 명령 169, 들어올린 뒤 실제 158 → 나르는 내내 11도를 더 밀며 소리)
+    #   → 이동마다 그리퍼 실제 각도를 읽어 (실제 + HOLD_SOFT/HOLD_HARD) 로만 쥠. 닫기 명령(c0)보다 세게는 안 함.
+    #   비닐처럼 나르는 중에도 눌려 더 닫히면 명령도 따라 올림 (줄이지는 않음 → 덜 쥐어 떨어뜨리지 않게)
+    extra = HOLD_HARD if cls == 'plastic' else HOLD_SOFT
+    st = {'c': None}
+
+    def grip():
+        try:
+            g = arm.read_joint(6)
+        except Exception:
+            g = None
+        if g is None and st['c'] is None:
+            g = res.get('lift_real')
+        if g is None:
+            return st['c'] if st['c'] is not None else c0
+        h = int(min(c0, g + extra))
+        if st['c'] is None:
+            if h != c0:
+                log(f'나르는 동안 그리퍼: 지금 {g}도 → 명령 {c0} 대신 {h} (소리·부하 줄이기)')
+            st['c'] = h
+        elif h > st['c']:
+            st['c'] = h                                      # 눌려 더 닫힘 → 따라감
+        return st['c']
+    log(f"{cls} → {b.get('color', '')} 수거 위치 (1번 {b['base']}, 색종이 가운데 {b['r']}cm, 놓는 곳 {p['r']}cm), 놓는 높이 {p['drop_z']}cm")
+    move(arm, res['base'], res['r'], carry_z(res['r']), w, grip(), 500)      # 잡은 자리에서 위로
     zt = carry_z(CARRY_R)
-    move(arm, res['base'], CARRY_R, zt, w, c, 500)                            # 높이 든 채 나르는 거리로
-    move(arm, b['base'], CARRY_R, zt, w, c, p['turn_ms'])                     # 높이 든 채 방향 돌림
-    move(arm, b['base'], b['r'], p['carry_z'], w, c, 700)                     # 수거 위치 위로
-    move(arm, b['base'], b['r'], p['drop_z'], w, c, 500)                      # 내리기
-    cmd, _ = move(arm, b['base'], b['r'], p['drop_z'], w, DROP_OPEN, 400)     # 놓기
+    move(arm, res['base'], CARRY_R, zt, w, grip(), 500)                       # 높이 든 채 나르는 거리로
+    move(arm, b['base'], CARRY_R, zt, w, grip(), p['turn_ms'])                # 높이 든 채 방향 돌림
+    move(arm, b['base'], p['r'], p['carry_z'], w, grip(), 700)                # 수거 위치 위로
+    move(arm, b['base'], p['r'], p['drop_z'], w, grip(), 500)                 # 내리기
+    if st['c'] is not None and st['c'] != c0:
+        log(f'나르는 동안 그리퍼 명령 {st["c"]} (닫기 명령 {c0})')
+    cmd, _ = move(arm, b['base'], p['r'], p['drop_z'], w, DROP_OPEN, 400)     # 놓기
     log('그리퍼 열어 놓음')
-    cmd, _ = move(arm, b['base'], b['r'], p['carry_z'], w, DROP_OPEN, 500)    # 위로 빠짐
+    cmd, _ = move(arm, b['base'], p['r'], p['carry_z'], w, DROP_OPEN, 500)    # 위로 빠짐
     return cmd
 
 

@@ -1161,16 +1161,23 @@ class Robot:
         self.cam = open_camera()
         self.cur = None
 
-    def go(self, q, ms=None):
+    def go(self, q, ms=None, settle=0.2):
         if ms is None:
             jump = max(abs(a - b) for a, b in zip(q, self.cur)) if self.cur else 60
             ms = max(400, int(jump * 15))                # 12/11 600/25 → 400/15 (속도 올림)
         self.cur = self.arm.write6(list(q), ms)
-        time.sleep(ms / 1000 + 0.2)
+        time.sleep(ms / 1000 + settle)
 
     def look(self, base, ms=None, fwd=False):
-        """fwd: 앞 보기 자세 (관찰 자세와 높이·카메라 각도 같고 FWD_DR 앞)."""
-        self.go([base, *(FWD if fwd else OBS), OBS_WRIST, OBS_GRIP], ms)
+        """fwd: 앞 보기 자세 (관찰 자세와 높이·카메라 각도 같고 FWD_DR 앞).
+        둘러보기 칸 사이(1번 15도, 줄 바꿈 관절 25도)는 LOOK_MS_MIN·LOOK_SETTLE_S 로 빠르게
+        (12/13 사용자: "ㄹ 경로로 탐색 너무 오래 걸려. 더 빨리 움직여" — 한 칸 0.9초 → 약 0.6초)."""
+        q = [base, *(FWD if fwd else OBS), OBS_WRIST, OBS_GRIP]
+        if ms is None:
+            jump = max(abs(a - b) for a, b in zip(q, self.cur)) if self.cur else 60
+            self.go(q, max(LOOK_MS_MIN, int(jump * LOOK_MS_PER_DEG)), LOOK_SETTLE_S)
+        else:
+            self.go(q, ms)
         return self.frame()
 
     def frame(self):
@@ -1189,6 +1196,7 @@ def clamp_base(b):
     return int(max(BASE_RANGE[0], min(BASE_RANGE[1], round(b))))
 
 
+LOOK_MS_MIN, LOOK_MS_PER_DEG, LOOK_SETTLE_S = 280, 12, 0.1   # 둘러보기 이동 (예전 go 기본 400ms·15ms/도·0.2초)
 EARLY_CX_PX = 200             # 바로 잡으러 가는 물체: 화면 끝에 안 걸치거나, 중심이 화면 가운데에서 이만큼 안
 
 
@@ -1245,9 +1253,16 @@ def find_and_center(robot, ep, bases, try_no, keep=None, rank=None, why=None, ea
     why(물체, 1번 각도) → keep 이 뺀 이유 (출력용. 12/12 사용자: 건너뛴 병이 '물체 없음'으로 나와 인식이 안 된 줄 앎)."""
     # bases: 1번 각도 목록(예전, 관찰 자세만) 또는 (1번, 먼 줄인가) 목록 (scan_cycle, 12/13 ㄹ 둘러보기)
     views = [v if isinstance(v, tuple) else (v, False) for v in bases]
+    cache = {}                                       # 같은 사진을 YOLO 에 여러 번 넣지 않음 (예전: 찾기·고르기·이유 출력에 2~3번)
+
+    def detect(img, near_y, fwd):
+        k = (id(img), near_y, fwd)
+        if k not in cache:
+            cache[k] = (img, find_objects(img, near_y, FWD_DR if fwd else 0.0))   # img 를 같이 둬서 id 가 재사용되지 않게
+        return cache[k][1]
 
     def objects_at(img, b, near_y=NEAR_Y, fwd=False):
-        return [o for o in find_objects(img, near_y, FWD_DR if fwd else 0.0) if keep is None or keep(o, b)]
+        return [o for o in detect(img, near_y, fwd) if keep is None or keep(o, b)]
     shots = []
     early = early and not hasattr(DETECTOR, 'prefill')   # Claude 인식은 사진을 한 번에 물어보므로 다 찍음
     for i, (b, fwd) in enumerate(views):
@@ -1268,19 +1283,29 @@ def find_and_center(robot, ep, bases, try_no, keep=None, rank=None, why=None, ea
     if hasattr(DETECTOR, 'prefill'):                 # Claude 인식: 둘러본 사진을 한 번에 물어봄
         DETECTOR.prefill([s[1] for s in shots], [view_name(b, f).strip() for b, _, f in shots])
     def skipped_at(img, b, fwd=False):               # keep 이 뺀 물체와 이유 (출력용)
-        return [(o, why(o, b)) for o in find_objects(img, NEAR_Y, FWD_DR if fwd else 0.0) if why is not None and why(o, b)]
+        return [(o, why(o, b)) for o in detect(img, NEAR_Y, fwd) if why is not None and why(o, b)]
     best = pick_target(shots, objects_at, rank, skipped_at)
     if best is None:
         return None
     b, o, img, fwd = best                            # 가운데 맞추기도 찾은 자세(줄) 그대로. 물체의 'dr' 로 부르는 쪽이 앎
 
+    lost_why = [None]                                # 돌린 화면에 같은 물체가 있는데 keep 이 뺐으면 그 이유 (예: 색종이 위)
+
     def match(nb):
         """1번 nb 로 돌려 찍고, 돌린 만큼 옮겨진 자리 근처의 물체 → (사진, 물체) 또는 (사진, None)."""
         img2 = robot.look(nb, fwd=fwd)
-        objs = objects_at(img2, nb, NEAR_Y_CENTER, fwd)
         expect = o['cx'] + (nb - b) * PX_PER_DEG
-        q = min(objs, key=lambda q: abs(q['cx'] - expect) + abs(q['bottom'] - o['bottom'])) if objs else None
-        return img2, (q if q is not None and abs(q['cx'] - expect) <= MATCH_PX else None)
+
+        def nearest(objs):
+            q = min(objs, key=lambda q: abs(q['cx'] - expect) + abs(q['bottom'] - o['bottom'])) if objs else None
+            return q if q is not None and abs(q['cx'] - expect) <= MATCH_PX else None
+        allo = find_objects(img2, NEAR_Y_CENTER, FWD_DR if fwd else 0.0)
+        q = nearest([x for x in allo if keep is None or keep(x, nb)])
+        if q is None and why is not None:
+            sk = nearest(allo)
+            if sk is not None:
+                lost_why[0] = why(sk, nb)
+        return img2, q
     for _ in range(CENTER_ITERS):
         dx = o['cx'] - FRAME_W / 2
         if abs(dx) <= CENTER_TOL_PX:
@@ -1301,8 +1326,8 @@ def find_and_center(robot, ep, bases, try_no, keep=None, rank=None, why=None, ea
                 print(f'  가운데로 돌리면 못 찾음 → 지금 화면(물체 중심 x={o["cx"]:.0f})에서 계획')
                 return b, o, img
             # 라운드를 버리지 않고 마지막으로 찾은 화면을 돌려줌. 부르는 쪽이 lost 를 보고 이 물체를 실패로 적어 다음 물체로 넘어감
-            print('  가운데로 맞추다가 물체를 놓침')
-            return b, dict(o, lost=True), img
+            print('  가운데로 맞추다가 물체를 놓침' + (f' (돌린 화면에서는 {lost_why[0]})' if lost_why[0] else ''))
+            return b, dict(o, lost=True, lost_why=lost_why[0]), img
         img, o, b = img2, q, nb
         print(f'  1번 {b} 로 맞춤: 물체 중심 x={o["cx"]:.0f}')
     return b, o, img
