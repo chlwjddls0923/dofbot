@@ -9,6 +9,12 @@
   $PY run_wrist_task.py --once              # 하나만 옮기고 끝
   $PY run_wrist_task.py --force-cls paper   # 구겨진 종이는 그리퍼보다 넓게 재져도 눌러 잡기 시도
   $PY run_wrist_task.py --model ~/choi/models/best.pt   # 다른 모델로 (예전 검출 모델)
+  $PY run_wrist_task.py --task2             # Task 2 (학습 안 한 물체): YOLO 로 찾고 잡기, 종류는 Claude API 가 정함
+
+Task 2 (--task2, 12/13): 물체 찾기·윤곽·잡기는 Task 1 과 같은 YOLO, 종류(paper/vinyl/plastic)만 Claude 에 물음 (claude_cls.py)
+  - 낯선 물체도 찾도록 YOLO 확신도 기준을 0.25 로 낮춤 (12/13 학습 안 한 초록 상자 0.38)
+  - 목표 물체를 고른 뒤 사진에 상자를 그려 Claude 에 보내고(1회 약 1.1초), 그 답으로 잡는 방법(닫는 힘 등)을 다시 계산하고 그 수거함에 놓음
+  - API 가 실패하면(인터넷·키 문제) 경고를 내고 YOLO 종류로 대신함 (other 는 vinyl)
 
 물체 하나마다 (auto_grasp.py 함수를 그대로 씀):
   1) 관찰 자세 [1번, 120, 0, 1]에서 1번 45~135도를 돌며 YOLO로 물체 찾기 (find_and_center)
@@ -56,6 +62,7 @@ SKIP_CLS = set()
 # Task 1 에는 초코파이(other)가 없음 (사용자 12/13). 모델이 other 로 보는 것은 대부분 접은 비닐 → 비닐로 처리
 #   (세로 비닐 13개 중 놓친 4개 중 2개가 other, train/label/records/pose_check_v5d.md; other 를 비닐로 치면 val 정답 309 → 311)
 TASK1_NAME_MAP = {'other': 'vinyl'}
+TASK2_CONF = 0.25             # --task2: 학습 안 한 물체는 확신도가 낮게 나옴 (12/13 초록 상자 0.38, 페트병·빨간 봉지는 0.5 이상)
 
 
 def default_model():
@@ -139,9 +146,18 @@ def run(args):
         if not os.path.exists(args.model):
             raise SystemExit(f'모델이 없음: {args.model}')
         print(f'모델: {os.path.relpath(args.model, HERE)}')
+    if args.task2 and args.conf is None:
+        args.conf = TASK2_CONF
+    if args.conf is None:
+        args.conf = ag.YOLO_CONF
     ag.DETECTOR = ClaudeDetector() if args.claude else YoloDetector(args.model, args.conf)
     if not args.claude:
-        ag.NAME_MAP.update(TASK1_NAME_MAP)
+        ag.NAME_MAP.update(TASK1_NAME_MAP)     # Task 2 에서도 YOLO 의 other 는 일단 vinyl (Claude 가 실패했을 때 쓰는 종류)
+    cls_api = None
+    if args.task2:
+        from claude_cls import ClaudeClassifier
+        cls_api = ClaudeClassifier()           # 키가 없으면 여기서 멈춤 (~/choi/.anthropic.env)
+        print(f'Task 2: YOLO 확신도 {args.conf}, 종류는 Claude ({cls_api.model}) — ' + cls_api.warmup())
     bins = load_bins()
     table = load_table()
     force_cls = set(args.force_cls or [])
@@ -245,6 +261,20 @@ def run(args):
                 forced = True
                 plan = plan_grasp(obj, base, table, h_hint, True, others, rot=rot)
                 plan['notes'].append(('--force-cls ' + cls if cls in force_cls else '다시 시도') + ': 옆 물체와 가까워도 시도')
+            yolo_cls, api = cls, None
+            if cls_api is not None:
+                label, info, shot = cls_api(img, obj0.get('box') or obj['box'])   # 앞 보기로 합친 물체는 다른 사진 좌표라 원래 상자
+                log.save(f'try{k}_claude.jpg', shot)
+                api = {'label': label, 'yolo': yolo_cls} | info
+                if label is None:
+                    print(f"  Claude 분류 실패 ({info.get('err') or info.get('stop') or info.get('text')}) → YOLO 종류 {cls} 로 대신함")
+                else:
+                    print(f"  Claude: {label} ({info['sec']}s" + (f", YOLO 는 {yolo_cls})" if label != yolo_cls else ")"))
+                    if label != cls:                       # 종류에 따라 잡는 방법이 다름 (비닐: 보이는 가운데·끝까지 닫기 등)
+                        obj = dict(obj, name=label)
+                        cls = label
+                        others = [q for q in objs if q is not obj0]
+                        plan = plan_grasp(obj, base, table, h_hint, forced, others, rot=rot)
             log.save(f'try{k}_target.jpg', draw_plan(img, obj, plan))
             log.save(f'try{k}_raw.jpg', img)                              # 표시 없는 원본: 계산 바꾼 뒤 다시 돌려볼 때
             print(f"  {describe(obj)}")
@@ -253,6 +283,8 @@ def run(args):
             for n in plan['notes']:
                 print('  ' + n)
             rec = {'round': k, 'cls': cls, 'conf': obj['conf'], 'xy': [round(v, 1) for v in xy], 'plan': plan}
+            if api is not None:
+                rec['claude'] = api
             log.data['objects'].append(rec)
             if args.plan_only:
                 outcome = 'plan_only'
@@ -260,7 +292,7 @@ def run(args):
                 break
             if plan['skip']:
                 print('  잡지 않음: ' + plan['skip'])
-                s = spots.fail(cls, xy, MAX_TRY)
+                s = spots.fail(yolo_cls, xy, MAX_TRY)
                 if plan['mode'] is None:                      # 팔이 안 닿거나 손가락 높이 차 초과 → 당분간 다시 시도 안 함
                     s['never'] = k
                     s['why'] = f"거리 {plan['r']}cm, 손목 {plan['wrist']}"
@@ -287,7 +319,7 @@ def run(args):
                             dz_max=plan.get('dz_max'))
             except Unreachable as e:
                 print('  ' + str(e) + f' → {NEVER_RECHECK_ROUNDS}라운드 동안 건너뜀')
-                s = spots.fail(cls, xy, MAX_TRY)
+                s = spots.fail(yolo_cls, xy, MAX_TRY)
                 s['never'], s['why'] = k, '팔이 닿지 않음'
                 rec['result'] = 'unreachable'
                 robot.cur = None
@@ -312,7 +344,7 @@ def run(args):
                 elif plan.get('h_assumed'):
                     hh = 0.5                              # 높이를 가정하고 갔는데 책상 높이에서 닿음 → 납작한 물체일 수 있음
                     print(f"  높이 {plan['h_used']}cm 를 가정했는데 책상 높이에서 닿음 → 다음엔 납작한 물체로 보고 거리 계산")
-                s = spots.fail(cls, xy, 1, hh)
+                s = spots.fail(yolo_cls, xy, 1, hh)
                 n = s['n']
                 if (cls == 'plastic' and not plan['mid'] and res['contact_z'] is not None and res['contact_z'] - ag.table_at(res['r']) >= 2.0
                         and res['grip_real'] is not None and res['close'] - res['grip_real'] < ag.STALL_DEG):
@@ -325,7 +357,7 @@ def run(args):
             robot.cur = place(robot.arm, res, cls, bins, log=lambda s: print('  ' + s))
             t_place = time.time()
             moved += 1
-            spots.clear(cls, xy)                          # 옮긴 물체의 기록(잰 높이, 실패 횟수)은 지움
+            spots.clear(yolo_cls, xy)                     # 옮긴 물체의 기록(잰 높이, 실패 횟수)은 지움
             sec = {'scan': round(t_scan - t0, 1), 'plan': round(t_plan - t_scan, 1), 'grasp': round(t_grasp - t_plan, 1),
                    'check': round(t_check - t_grasp, 1), 'place': round(t_place - t_check, 1), 'total': round(t_place - t0, 1)}
             rec.update({'result': 'placed', 'sec': sec})
@@ -362,7 +394,8 @@ def main():
     ap = argparse.ArgumentParser(description='손목 카메라만으로 찾기 → 잡기 → 종류별로 놓기 반복')
     ap.add_argument('--claude', action='store_true', help='YOLO 대신 Claude 가 사진을 보고 인식·분류 (results/claude_req)')
     ap.add_argument('--model', help='YOLO 모델 (.pt 또는 NCNN 폴더). 안 주면 models/ncnn_wrist_seg_v5d_c4_rb')
-    ap.add_argument('--conf', type=float, default=ag.YOLO_CONF)
+    ap.add_argument('--conf', type=float, default=None, help=f'YOLO 확신도 기준 (기본 {ag.YOLO_CONF}, --task2 는 {TASK2_CONF})')
+    ap.add_argument('--task2', action='store_true', help='Task 2: 학습 안 한 물체. 종류는 Claude API 가 정함 (키: ~/choi/.anthropic.env)')
     ap.add_argument('--once', action='store_true', help='하나만 옮기고 끝')
     ap.add_argument('--plan-only', action='store_true', help='둘러보고 계획만 출력 (잡지 않음)')
     ap.add_argument('--force-cls', nargs='*', help='이 종류는 옆 물체와 가까워도 처음부터 잡기 시도 (예: paper)')
