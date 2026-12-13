@@ -261,7 +261,7 @@ def plan_vertical(r):
 
 def grasp(arm, b, r, w, close=GRIP_CLOSE, grip=True, allow_tilt=False, from_top=False, safe=False,
           open_angle=GRIP_OPEN, gap_cm=GAP_CM, known_top=None, log=print, recheck=None, dz_max=None, grip_up=0.0, settle_hold=None,
-          contact_close=None):
+          contact_close=None, clear=None):
     """물체 위로 가서 닿을 때까지 내려간 뒤 잡고 들어올림.
 
     from_top: 8cm부터 닿는지 확인하며 내려가고, 그리퍼는 높이마다 수직에 가장 가까운 각도 (11/30 과자 상자)
@@ -298,6 +298,7 @@ def grasp(arm, b, r, w, close=GRIP_CLOSE, grip=True, allow_tilt=False, from_top=
     if tf is not None:
         # 기울여 잡을 때 손목이 90이 아니면 낮은 손가락이 그리퍼 중심보다 dz/2 아래 → 그만큼 위에서 멈춤
         tdz = (p['dz'] or 0) / 2 if not from_top and mode in ('tilt', 'forced_tilt') and p.get('dz') else 0
+        clr = GRIP_CLEAR if clear is None else clear       # clear: 닿는 순간 손끝과 판 사이 (음수면 판을 그만큼 누름)
         drop = finger_drop(close) - finger_drop(open_angle)   # 벌린 각도 → 닫기 명령까지 손끝이 내려오는 양
         # contact_close: 물체 폭에 닿을 것으로 보는 그리퍼 각도. 손끝은 처음 닫힐 때 대부분 내려오고(10→101 에서 2.3cm, 간격은 6.0→5.5)
         #   그 뒤엔 옆으로 좁아짐 → 닫기 명령(170) 기준이면 폭 있는 물체에 닿는 순간 손끝이 판 위 1~2cm 에 떠서 윗부분만 집거나 위로 지나감
@@ -305,8 +306,8 @@ def grasp(arm, b, r, w, close=GRIP_CLOSE, grip=True, allow_tilt=False, from_top=
         if contact_close is not None and contact_close < close:
             drop0 = drop
             drop = finger_drop(contact_close) - finger_drop(open_angle)
-            log(f'물체 폭에 닿는 각도 {contact_close} 기준: 손끝 내려옴 {drop0:.1f} → {drop:.1f}cm (닿는 순간 손끝이 판 위 {GRIP_CLEAR}cm)')
-        grip_min = round(tf + tdz + GRIP_CLEAR + drop + grip_up, 2)   # 다 닫혀도 손끝이 판 + GRIP_CLEAR 에서 멈춤 (+ 누운 컵은 grip_up)
+            log(f'물체 폭에 닿는 각도 {contact_close} 기준: 손끝 내려옴 {drop0:.1f} → {drop:.1f}cm (닿는 순간 손끝이 판 위 {clr}cm)')
+        grip_min = round(tf + tdz + clr + drop + grip_up, 2)   # 다 닫혀도 손끝이 판 + GRIP_CLEAR 에서 멈춤 (+ 누운 컵은 grip_up)
         if grip_up:
             log(f'누운 컵: {grip_up}cm 높여 잡음 (손끝이 컵 가운데 높이보다 조금 위에서 닿게)')
         # 12/13: 판을 눌러서 닿음을 확인하지 않음. 바닥 한계 = 판 + GRIP_CLEAR (예전: 판 - FLOOR_MARGIN)
@@ -316,7 +317,7 @@ def grasp(arm, b, r, w, close=GRIP_CLOSE, grip=True, allow_tilt=False, from_top=
         #   눌렸던 팔은 올려도 기어 유격만큼 덜 올라가 손가락이 판에 붙은 채 닫힘. 처음 코드(main)는 판을 이렇게 누르지 않았음
         #   (12/12 저녁 base_dz 로 닿음 판정이 둔해져 더 깊이 누름)
         if grip_min > floor:
-            log(f'책상 높이 {tf:.2f}cm (실측) + 여유 {GRIP_CLEAR} + 닫힐 때 손끝 내려옴 {drop:.1f} → {grip_min}cm 보다 낮게는 안 내려감')
+            log(f'책상 높이 {tf:.2f}cm (실측) + 여유 {clr} + 닫힐 때 손끝 내려옴 {drop:.1f} → {grip_min}cm 보다 낮게는 안 내려감')
             floor = grip_min
     hz = hover_z(r)
     log(f'물체 위 {hz}cm로 이동' + ('' if hz == HOVER_Z else f' (가까워서 {HOVER_Z}cm까지 못 올라감)'))

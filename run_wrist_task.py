@@ -106,6 +106,7 @@ def obj_xy(o, base, table):
     return r * math.cos(math.radians(b)), r * math.sin(math.radians(b))
 
 
+BOX_CLEAR_CM = -0.2          # 방향을 돌려 가운데를 잡는 각진 종이 물체: 닿는 순간 손끝이 판을 0.2cm 누르는 높이 (기본 +0.3 보다 0.5cm 낮음)
 CONTACT_MARGIN_CM = 0.5      # 잰 폭보다 이만큼 좁은 곳에서 닿는다고 봄 (마스크·원근으로 폭이 조금 크게 재짐)
 
 
@@ -431,7 +432,8 @@ def run(args):
                   res = grasp(robot.arm, plan['base'], plan['r'], plan['wrist'], plan['close'], safe=True,
                             open_angle=plan['open'], gap_cm=plan['gap_cm'], log=lambda s: print('  ' + s), recheck=recheck,
                             dz_max=plan.get('dz_max'), grip_up=plan.get('grip_up', 0.0),
-                            settle_hold=RIGID_SETTLE_HOLD if cls == 'plastic' else None, contact_close=contact_close(plan, cls))
+                            settle_hold=RIGID_SETTLE_HOLD if cls == 'plastic' else None, contact_close=contact_close(plan, cls),
+                            clear=BOX_CLEAR_CM if plan.get('box_dir') and cls == 'paper' else None)
             except Unreachable as e:
                 print('  ' + str(e) + f' → {NEVER_RECHECK_ROUNDS}라운드 동안 건너뜀')
                 s = spots.fail(yolo_cls, xy, MAX_TRY)
