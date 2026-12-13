@@ -18,7 +18,7 @@ import cv2
 
 MODEL = 'claude-opus-5-5'
 LABELS = ('paper', 'vinyl', 'plastic')
-TIMEOUT_S = 15.0             # 한 번 기다리는 최대 시간. SDK 가 한 번 더 시도하므로 최악 약 30초
+TIMEOUT_S = 6.0              # 한 번 기다리는 최대 시간. SDK 가 한 번 더 시도하므로 최악 약 12초 (12/13 실측 0.6~2.4초, 예전 15초)
 KEY_FILE = os.path.expanduser('~/choi/.anthropic.env')
 SYS = ("로봇 분리수거용 분류기. 사진의 초록 상자 안 물체 하나를 재질로 분류한다. "
        "답은 paper, vinyl, plastic 중 한 단어만 쓴다. "

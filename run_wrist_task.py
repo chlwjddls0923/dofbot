@@ -31,6 +31,7 @@ Task 2 (--task2, 12/13): 물체 찾기·윤곽·잡기는 Task 1 과 같은 YOLO
       results/wrist_task_log.jsonl (실행마다 한 줄)
 """
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import json
 import math
 import os
@@ -68,6 +69,8 @@ SLIVER_PX = ag.SLIVER_PX      # 화면 아래 끝에 닿은 물체가 이만큼�
                               # (12/13 151346: 로봇 바로 앞 요구르트병이 36px 띠만 보였는데 누운 컵으로 계산 → 그리퍼가 병에 들어감.
                               #  저장 사진 207개: 조각 34~52px, 제대로 보이는 물체 79px 이상)
 RIGID_SETTLE_HOLD = 5   # 12/13 플라스틱(단단함)은 멈춘 각도 + 5 로만 쥠 (컵 소리)
+TASK2_SURE_CONF = 0.85        # --task2: YOLO 확신도가 이 이상이면 Claude 답을 기다리지 않고 잡음 (답은 놓기 전에 씀)
+TASK2_LATE_WAIT_S = 3.0       # 놓기 직전에 Claude 답이 아직 없으면 이만큼만 더 기다리고 YOLO 종류로 놓음
 TASK2_CONF = 0.25             # --task2: 학습 안 한 물체는 확신도가 낮게 나옴 (12/13 초록 상자 0.38, 페트병·빨간 봉지는 0.5 이상)
 
 
@@ -181,7 +184,8 @@ def run(args):
     if args.task2:
         from claude_cls import ClaudeClassifier
         cls_api = ClaudeClassifier()           # 키가 없으면 여기서 멈춤 (~/choi/.anthropic.env)
-        print(f'Task 2: YOLO 확신도 {args.conf}, 종류는 Claude ({cls_api.model}) — ' + cls_api.warmup())
+        print(f'Task 2: YOLO 확신도 {args.conf} 이상을 물체로 봄. 종류는 Claude ({cls_api.model}): 확신도 {TASK2_SURE_CONF} 미만이면 답을 기다리고, '
+              f'그 이상이면 잡는 동안 물어봄 — ' + cls_api.warmup())
     bins = load_bins()
     table = load_table()
     force_cls = set(args.force_cls or [])
@@ -189,6 +193,15 @@ def run(args):
     if missing:
         raise SystemExit(f'bins.json 에 수거 위치가 없는 종류: {missing}')
     spots = Spots()
+    pool = ThreadPoolExecutor(max_workers=2) if cls_api is not None else None
+    known = []                                # Task 2: [(자리 xy, Claude 가 답한 종류)] — 같은 물체를 다시 시도할 때 다시 묻지 않음
+
+    def late_result(fut, wait):
+        """잡는 동안 물어 둔 Claude 답 → (종류 또는 None, 정보, 보낸 사진). wait 초 안에 안 오면 None."""
+        try:
+            return fut.result(timeout=wait)
+        except Exception as e:
+            return None, {'err': f'답이 늦거나 실패 ({type(e).__name__})'}, None
     log = TaskLog()
     log.data['model'] = 'claude' if args.claude else args.model
     robot = Robot()
@@ -342,20 +355,32 @@ def run(args):
                 forced = True
                 plan = plan_grasp(obj, base, tbl, h_hint, True, others, rot=rot)
                 plan['notes'].append(('--force-cls ' + cls if cls in force_cls else '다시 시도') + ': 옆 물체와 가까워도 시도')
-            yolo_cls, api = cls, None
+            yolo_cls, api, fut = cls, None, None
+            y_conf = float(obj0.get('conf') or obj.get('conf') or 0)
             if cls_api is not None:
-                label, info, shot = cls_api(img, obj0.get('box') or obj['box'])   # 앞 보기로 합친 물체는 다른 사진 좌표라 원래 상자
-                log.save(f'try{k}_claude.jpg', shot)
-                api = {'label': label, 'yolo': yolo_cls} | info
-                if label is None:
-                    print(f"  Claude 분류 실패 ({info.get('err') or info.get('stop') or info.get('text')}) → YOLO 종류 {cls} 로 대신함")
+                box = obj0.get('box') or obj['box']        # 앞 보기로 합친 물체는 다른 사진 좌표라 원래 상자
+                label, info = next(((lab, {'sec': 0.0, 'cached': True}) for q, lab in known if math.dist(q, xy) < SAME_SPOT_CM), (None, None))
+                if label is not None:
+                    print(f'  Claude: {label} (이 자리 물체에 이미 물어본 답)')
+                elif y_conf >= TASK2_SURE_CONF:
+                    # 확신도가 높으면 기다리지 않고 잡으러 감. Claude 에는 지금 물어 두고 놓기 직전에 답을 씀 (시간 손해 없음)
+                    fut = pool.submit(cls_api, img.copy(), box)
+                    print(f'  YOLO {yolo_cls} {y_conf:.2f} (확신도 {TASK2_SURE_CONF} 이상) → Claude 답을 기다리지 않고 잡음, 놓기 전에 확인')
                 else:
-                    print(f"  Claude: {label} ({info['sec']}s" + (f", YOLO 는 {yolo_cls})" if label != yolo_cls else ")"))
-                    if label != cls:                       # 종류에 따라 잡는 방법이 다름 (비닐: 보이는 가운데·끝까지 닫기 등)
-                        obj = dict(obj, name=label)
-                        cls = label
-                        others = [q for q in objs if q is not obj0]
-                        plan = plan_grasp(obj, base, tbl, h_hint, forced, others, rot=rot)
+                    label, info, shot = cls_api(img, box)
+                    log.save(f'try{k}_claude.jpg', shot)
+                    if label is None:
+                        print(f"  Claude 분류 실패 ({info.get('err') or info.get('stop') or info.get('text')}) → YOLO 종류 {cls} 로 대신함")
+                    else:
+                        known.append((xy, label))
+                        print(f"  YOLO {yolo_cls} {y_conf:.2f} (확신도 낮음) → Claude: {label} ({info['sec']}s)")
+                if info is not None:
+                    api = {'label': label, 'yolo': yolo_cls, 'yolo_conf': y_conf} | info
+                if label is not None and label != cls:     # 종류에 따라 잡는 방법이 다름 (비닐: 보이는 가운데·끝까지 닫기 등)
+                    obj = dict(obj, name=label)
+                    cls = label
+                    others = [q for q in objs if q is not obj0]
+                    plan = plan_grasp(obj, base, tbl, h_hint, forced, others, rot=rot)
             log.save(f'try{k}_target.jpg', draw_plan(img, obj, plan))
             log.save(f'try{k}_raw.jpg', img)                              # 표시 없는 원본: 계산 바꾼 뒤 다시 돌려볼 때
             print(f"  {describe(obj)}")
@@ -422,6 +447,10 @@ def run(args):
             rec.update({'grasp': res, 'check': chk})
             print(('  잡힘: ' if ok else '  못 잡음: ') + why)
             if not ok:
+                if fut is not None and fut.done():    # 못 잡았어도 온 답은 적어 둠 (다시 시도할 때 씀)
+                    lab = late_result(fut, 0)[0]
+                    if lab:
+                        known.append((xy, lab))
                 q = list(robot.cur)
                 q[5] = plan['open']                       # 옆 물체를 건드리지 않게 잡을 때만큼만 벌림
                 robot.go(q, 500)
@@ -442,10 +471,21 @@ def run(args):
                 rec['result'] = 'missed'
                 print(f'  이 자리 실패 {n}번' + (' → 뒤로 미룸 (다른 물체가 없으면 다시 시도)' if n >= MAX_TRY else ''))
                 continue
+            if fut is not None:                           # 확신도가 높아 기다리지 않고 잡은 물체: 그 사이 온 Claude 답으로 칸을 정함
+                label, info, shot = late_result(fut, TASK2_LATE_WAIT_S)
+                if shot is not None:
+                    log.save(f'try{k}_claude.jpg', shot)
+                rec['claude'] = {'label': label, 'yolo': yolo_cls, 'yolo_conf': y_conf, 'late': True} | info
+                if label is None:
+                    print(f"  Claude 답 없음 ({info.get('err') or info.get('stop') or info.get('text')}) → YOLO 종류 {cls} ({y_conf:.2f}) 로 놓음")
+                else:
+                    print(f"  Claude: {label} ({info['sec']}s, 잡는 동안 받음)" + (f' — YOLO 는 {yolo_cls} 였음 → {label} 칸으로' if label != cls else ''))
+                    cls = label
             robot.cur = place(robot.arm, res, cls, bins, log=lambda s: print('  ' + s))
             t_place = time.time()
             moved += 1
             spots.clear(yolo_cls, xy)                     # 옮긴 물체의 기록(잰 높이, 실패 횟수)은 지움
+            known[:] = [(q, lab) for q, lab in known if math.dist(q, xy) >= SAME_SPOT_CM]
             sec = {'scan': round(t_scan - t0, 1), 'plan': round(t_plan - t_scan, 1), 'grasp': round(t_grasp - t_plan, 1),
                    'check': round(t_check - t_grasp, 1), 'place': round(t_place - t_check, 1), 'total': round(t_place - t0, 1)}
             rec.update({'result': 'placed', 'sec': sec})
