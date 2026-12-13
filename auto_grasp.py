@@ -37,7 +37,7 @@ import cv2
 import numpy as np
 
 from arm_ik import fk, ik_fixed
-from grasp import ROLL_DZ_MAX, plan_descent
+from grasp import ROLL_DZ_MAX, plan_descent, side_reachable
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CALIB_FILE = os.path.join(HERE, 'calib_y_to_r.json')
@@ -143,6 +143,9 @@ MIN_AREA = 2500
 CLOSE_PX = 11                # 윤곽 잇기 크기. 21이면 흰 상자가 안 갈라지지만 0.6cm 간격 물체가 합쳐짐
 NEAR_Y = 245                 # 물체 아래끝이 이보다 위(먼 곳)면 무시 (책상 밖 배경 제거). 12/13 300 → 245:
                              #   평가 구역은 반지름 23cm 인데 300 은 약 20.4cm → 구긴 종이·과자봉지(앞 변 20cm 넘음)를 끝까지 못 봄 (142949)
+R_KEEP_MAX = 31.0            # 물체 아래끝(판에 닿는 곳)이 이 거리(모델 cm)보다 멀 때만 판 밖으로 보고 뺌 (12/13 거리 표를 다시 잰 뒤)
+                             #   NEAR_Y(245)는 옛 표 기준이라 먼 줄에서 25cm 넘는 곳을 다 버림 → 160732 요구르트병(plastic 0.98)을 못 보고 끝냄
+                             #   23cm 선(색종이 가운데를 잇는 네임펜 선)은 먼 줄 사진 y 10~30 ≈ 31.5cm. 색종이 위 물체는 in_bin 이 뺌
 NEAR_Y_CENTER = 215          # 가운데로 맞출 때와 그 뒤 계획은 이만큼까지 봄. 둘러볼 때 아래끝 y≈305 로 경계에 걸친
                              # 요구르트병이 돌리면 300 밖으로 빠져 '놓침'을 10라운드 반복 (12/12)
 EDGE_PX = 10                 # 상자가 화면 좌우 끝에서 이만큼 안이면 '끝에 걸침' (일부만 보여 위치·폭이 틀림)
@@ -445,7 +448,12 @@ _LAST_FIND = [None, None, None]
 def find_objects(img, near_y=NEAR_Y, dr=0.0):
     """--model을 주면 YOLO, 아니면 규칙 방식. 같은 사진을 다시 물으면 앞 결과를 돌려줌 (YOLO 0.75s 절약).
     near_y: 아래끝이 이보다 위(먼 곳)인 물체는 뺌.
-    dr: 사진을 찍은 카메라가 관찰 자세보다 앞으로 간 거리 (앞 보기 자세 = FWD_DR). 물체에 'dr' 로 적음 → 거리 = y_to_r + dr"""
+    dr: 사진을 찍은 카메라가 관찰 자세보다 앞으로 간 거리 (앞 보기 자세 = FWD_DR). 물체에 'dr' 로 적음 → 거리 = y_to_r + dr
+    판 밖 기준은 거리로: 아래끝이 R_KEEP_MAX 안이면 near_y 보다 위라도 남김 (가운데 맞출 때는 1cm 더)"""
+    if not _TAB:
+        _TAB.append(load_table())
+    lim = R_KEEP_MAX + (1.0 if near_y == NEAR_Y_CENTER else 0.0)
+    near_y = min(near_y, int(r_to_y(lim - dr, _TAB[0])))
     if _LAST_FIND[0] is img and _LAST_FIND[1] == near_y:
         objs = _LAST_FIND[2]
     else:
@@ -588,6 +596,13 @@ def near_edge_line(mask, cx, table):
     return res <= EDGE_STRAIGHT_PX, alpha, r_e
 
 
+# 12/13 사용자: "판 위에 보이는 건 모두 범위 안에 있고 모두 잡아야 돼" → 계획이 안 되는 경우 건너뛰지 않고 마지막 수단으로
+LAST_DZ_MAX = 5.0            # 기울여 잡을 때 두 손가락 높이 차를 이만큼까지 허용 (원래 1.5, 둥근 병·팩 3.0)
+PULL_MAX_CM = 3.0            # 팔이 안 닿으면 로봇 쪽으로 당겨 잡는 최대 거리 (가장자리를 모르면)
+SLIVER_PX = 60               # 화면 아래 끝에 닿은 물체가 이만큼보다 낮게 보이면(대부분 화면 밖 = 로봇 바로 앞)
+SLIVER_IN_CM = 2.5           #   보이는 먼 쪽 끝에서 이만큼 안쪽을 수직으로 잡음 (카메라는 관절 한계라 더 숙이거나 뒤로 못 뺌)
+R_MIN_GRASP = 9.5            # 가장 가까이 잡는 거리
+VINYL_MIN_IN = 1.0           # 비닐이 팔에 안 닿으면 로봇 쪽으로 당겨 잡되, 가장자리에서 최소 이만큼 안쪽 (12/13 사용자 "과자봉지 더 앞에서 잡아야 함")
 CUP_AXIS_SIDES = True        # 12/13 자른 컵: 축 방향 = 양쪽 옆선이 둘 다 곧은 방향 (아래 cup_axis)
 CUP_RADIAL_DEG = 45          # 컵 축이 책상 위에서 로봇 쪽으로 이 각도보다 서 있으면(앞뒤로 누움) 축에 직각으로(좌우로) 닫음
 CUP_LEN = 5.3                # 자른 컵 길이 (입구~바닥, 사용자 실측 세로 5.3cm)
@@ -742,6 +757,7 @@ def plan_grasp(obj, base, table, h_hint=0.0, force=False, others=(), rot=False):
     elif long_obj:
         notes.append('한쪽 끝이 화면 밖 → 로봇 쪽 끝에서 %.0fcm 안쪽을 잡음' % END_INSET_CM)
     anchored = False
+    soft_edge = None                         # 비닐의 로봇 쪽 가장자리 거리 (팔이 안 닿을 때 당겨 잡는 한계)
     if not long_obj:
         # 둥근 물체: 거리 = 판에 닿는 로봇 쪽 끝 + 반폭. 화면 중심으로 재면 키 큰 물체 윗부분 때문에 멀게 나옴
         # (12/11 구긴 종이: 아래 끝 18cm인데 중심으로 27.2cm, 폭 9cm → 건너뜀)
@@ -760,6 +776,8 @@ def plan_grasp(obj, base, table, h_hint=0.0, force=False, others=(), rot=False):
         r_round = r_bottom + half + ROUND_FWD_CM
         # 12/13: 비닐은 크기와 상관없이 보이는 부분의 가운데. 과자봉지(폭 8.5cm, 기준 8.6 에 0.1 모자람)가 앞뒤로 길어서
         #   '로봇 쪽 끝 + 반폭(짧은 변 기준)' = 17.5cm 가장자리를 집다 2번 놓침. 사용자 표시 자리는 약 21.5~22.9cm (가운데 20.2)
+        if soft and not obj['touches_bottom']:
+            soft_edge = r_bottom
         if soft:
             # 그리퍼보다 훨씬 큰 비닐봉지: 로봇 쪽 끝 + 반폭은 봉지 가장자리라 얇은 끝만 집힘 → 보이는 부분의 가운데를 집음
             # (12/12 1번: 큰 봉지를 13.4cm 가장자리에서 집다 놓침. 가운데는 높이 2cm 로 보고 계산)
@@ -885,6 +903,7 @@ def plan_grasp(obj, base, table, h_hint=0.0, force=False, others=(), rot=False):
             if soft:
                 # 비닐 (손목 90): 가장자리에서 3cm 안쪽. 좌우로 집으니 앞뒤 위치는 덜 중요하고, 가장자리만 피하면 됨
                 half = 3.0
+                soft_edge = r_edge
                 notes.append(f'비닐: 로봇 쪽 가장자리 {r_edge:.1f}cm + {half:.1f}cm = {r_edge + half:.1f}cm')
             else:
                 # 옆으로 누운 병·팩 (손가락이 앞뒤로 닫힘): 앞뒤 위치가 1cm만 틀려도 한 손가락이 물체 위에 내려앉음
@@ -942,6 +961,25 @@ def plan_grasp(obj, base, table, h_hint=0.0, force=False, others=(), rot=False):
             px, py, r = xb, float(r_to_y(r_axis, table)), r_axis
             wrist_est = 90
             stand = {'r_axis': round(r_axis, 1), 'neck_h': STAND_NECK_H}
+            if not side_reachable(r_axis, STAND_NECK_H):
+                # 12/13 160732: 23cm 선 옆 요구르트병 축 28.3cm → 옆으로 잡는 자세가 안 닿음 (27.7 까지). 사용자 "모두 잡아야 돼"
+                #   → 목을 축보다 최대 1cm 앞(로봇 쪽)에서 쥠 (닫으면서 병이 조금 끌려옴)
+                for d in (0.5, 1.0):
+                    if side_reachable(r_axis - d, STAND_NECK_H):
+                        notes.append(f'세운 병 옆 잡기가 {r_axis:.1f}cm 는 안 닿음 → {d}cm 당겨 {r_axis - d:.1f}cm')
+                        r = r_axis = r_axis - d
+                        py = float(r_to_y(r, table))
+                        stand['r_axis'] = round(r_axis, 1)
+                        break
+    sliver = bool(obj.get('touches_bottom') and obj['bbox'][3] < SLIVER_PX)
+    if sliver:
+        # 12/13 151346: 이런 조각을 컵 규칙으로 계산해 요구르트병에 그리퍼가 들어감 → 그 뒤 제외했더니 155435 에서 구긴 종이를 남기고 끝냄
+        ys_s, xs_s = np.nonzero(mask)
+        r_top = y_to_r(float(ys_s.min()), table)
+        r = max(R_MIN_GRASP, r_top - SLIVER_IN_CM)
+        notes.append(f"화면 아래 끝에 조금만 보임 (높이 {obj['bbox'][3]:.0f}px, 로봇 바로 앞): 먼 쪽 끝 {r_top:.1f}cm - {SLIVER_IN_CM} = {r:.1f}cm 를 손가락 좌우로 수직으로 잡음")
+        px, py = float(xs_s.mean()), float(r_to_y(r, table))
+        wrist_est, stand, mid, h = 90, None, False, 0.0
     grasp_base = int(round(base - (px - FRAME_W / 2) / PX_PER_DEG))
     wrist = wrist_est
     # 손가락이 닫히는 화면 방향과 그 직각 방향 (둥근 물체는 손목 90 = 화면 가로로 닫힘)
@@ -968,6 +1006,18 @@ def plan_grasp(obj, base, table, h_hint=0.0, force=False, others=(), rot=False):
     if long_obj and obj.get('name') == 'paper':
         dz_max = ROLL_DZ_MAX
     dp = plan_descent(r, wrist, gap, dz_max)
+    if soft and dp['mode'] is None and soft_edge is not None:
+        # 12/13 151957: 투명 봉지 가장자리 25.5cm + 3 = 28.5cm → 팔이 안 닿아 건너뜀 (그 회차 종이는 27.8cm 에서 잡음)
+        #   비닐은 얇고 커서 가장자리 가까이를 집어도 끌려옴 → 가장자리 + VINYL_MIN_IN 까지 로봇 쪽으로 당기며 닿는 거리를 찾음
+        rr = round(r - 0.5, 1)
+        while rr >= soft_edge + VINYL_MIN_IN:
+            d2 = plan_descent(rr, wrist, gap, dz_max)
+            if d2['mode'] is not None:
+                notes.append(f'비닐: {r:.1f}cm 는 팔이 안 닿음 → 로봇 쪽으로 당겨 {rr:.1f}cm (가장자리 {soft_edge:.1f} + {rr - soft_edge:.1f}cm)')
+                r, dp = rr, d2
+                py = float(r_to_y(r, table))
+                break
+            rr = round(rr - 0.5, 1)
     long_cm = long_px / px_per_cm(r)
     grip_deg = grip_dir                                           # 손가락이 닫히는 화면 방향
     cl2 = side_clearance(np.array([px, py]), la, sa, others, px_per_cm(r))   # 긴 축 방향의 옆 물체
@@ -985,6 +1035,23 @@ def plan_grasp(obj, base, table, h_hint=0.0, force=False, others=(), rot=False):
             close = CLOSE_NARROW if width < NARROW_CM else CLOSE_NORMAL
             if close - open_angle < 20:
                 close = min(170, open_angle + 40)
+    if dp['mode'] is None and stand is None:
+        # 12/13 155435: 주스팩 21.5cm 손목 0 → 손가락 높이 차 3.2cm 로 건너뛰고 남긴 채 끝냄. 사용자 "모두 잡아야 돼"
+        d2 = plan_descent(r, wrist, gap, LAST_DZ_MAX)
+        if d2['mode'] is not None:
+            notes.append(f"건너뛰지 않음: 손가락 높이 차 {d2['dz']}cm 까지 허용하고 기울여 잡음 (마지막 수단)")
+            dp, dz_max = d2, LAST_DZ_MAX
+    if dp['mode'] is None and stand is None:
+        edge = soft_edge if soft_edge is not None else r - PULL_MAX_CM
+        rr = round(r - 0.5, 1)
+        while rr >= max(R_MIN_GRASP, edge + VINYL_MIN_IN):
+            d2 = plan_descent(rr, wrist, gap, LAST_DZ_MAX)
+            if d2['mode'] is not None:
+                notes.append(f"건너뛰지 않음: {r:.1f}cm 는 팔이 안 닿음 → 로봇 쪽으로 당겨 {rr:.1f}cm")
+                r, dp, dz_max = rr, d2, LAST_DZ_MAX
+                py = float(r_to_y(r, table))
+                break
+            rr = round(rr - 0.5, 1)
     if dp['mode'] in ('tilt', 'tilt_var'):
         notes.append(f"수직이 안 되는 거리 → {dp['tilt']}도 기울여 잡음 (두 손가락 높이 차 {dp['dz']}cm"
                      + (f', 둥근 병이라 {ROLL_DZ_MAX}cm 까지 허용' if dz_max and dp['dz'] > 1.5 else '') + ')')

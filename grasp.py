@@ -414,6 +414,18 @@ STAND_CONTACT_G = 154    # 목 지름 2.3cm 에 닿는 그리퍼 각도 (GRIP_GA
 SIDE_A4S = (150, 145, 155, 140, 135)   # 그리퍼 방향 (180 = 수직 아래). 이 높이·거리에서 되는 것 중 앞쪽부터
 
 
+def side_reachable(r_axis, neck_h):
+    """grasp_side 의 잡는 자세(벌린 손끝)가 팔에 닿는가 (팔 안 움직임). 계획 단계에서 거리를 당길 때 씀."""
+    drop = finger_drop(STAND_CONTACT_G)
+    for a4 in SIDE_A4S:
+        down, fwd = -math.cos(math.radians(a4)), math.sin(math.radians(a4))
+        r_o = r_axis + STAND_TIP_PAST - drop * fwd
+        z_o = table_floor(r_o) + neck_h - STAND_TIP_BELOW + drop * down
+        if ik_fixed(r_o, z_o, a4) is not None and ik(r_o, z_o + 5.0) is not None:
+            return True
+    return False
+
+
 def grasp_side(arm, b, r_axis, neck_h, close=165, log=print, settle_hold=None):
     """12/13 사용자: 세운 병은 조금 뒤에서 목을 옆으로 잡아야 함 (위에서 내려가면 그리퍼에 걸려 넘어짐).
     그리퍼를 앞으로 기울인 채(손끝이 앞 아래) 목 높이에서 병 뒤 STAND_BACK_CM 부터 앞으로 밀고 들어가 좌우로 닫음.

@@ -62,6 +62,10 @@ SKIP_CLS = set()
 # Task 1 에는 초코파이(other)가 없음 (사용자 12/13). 모델이 other 로 보는 것은 대부분 접은 비닐 → 비닐로 처리
 #   (세로 비닐 13개 중 놓친 4개 중 2개가 other, train/label/records/pose_check_v5d.md; other 를 비닐로 치면 val 정답 309 → 311)
 TASK1_NAME_MAP = {'other': 'vinyl'}
+HOME_BASE = 90                # 끝나면 돌아가는 기본자세 = 관찰 자세 1번 90 (stop_robot.py HOME 과 같음)
+SLIVER_PX = ag.SLIVER_PX      # 화면 아래 끝에 닿은 물체가 이만큼보다 낮게 보이면(대부분 화면 밖) 고르지 않음
+                              # (12/13 151346: 로봇 바로 앞 요구르트병이 36px 띠만 보였는데 누운 컵으로 계산 → 그리퍼가 병에 들어감.
+                              #  저장 사진 207개: 조각 34~52px, 제대로 보이는 물체 79px 이상)
 RIGID_SETTLE_HOLD = 5   # 12/13 플라스틱(단단함)은 멈춘 각도 + 5 로만 쥠 (컵 소리)
 TASK2_CONF = 0.25             # --task2: 학습 안 한 물체는 확신도가 낮게 나옴 (12/13 초록 상자 0.38, 페트병·빨간 봉지는 0.5 이상)
 
@@ -200,7 +204,10 @@ def run(args):
     def rank(o, base):
         """고르는 순서: 처음 보는 물체(0) → 포기했던 물체는 실패가 적은 것부터 (실패 횟수). 실패한 물체도 빼지는 않음."""
         s = spots.find(o.get('name'), obj_xy(o, base, table))
-        return s['n'] if s is not None and s['n'] >= MAX_TRY else 0
+        n = s['n'] if s is not None and s['n'] >= MAX_TRY else 0
+        if o.get('touches_bottom') and o['bbox'][3] < SLIVER_PX:   # 로봇 바로 앞 조각은 다른 물체를 다 잡은 뒤에 (12/13 사용자 "모두 잡아야 돼")
+            n = max(n, MAX_TRY)
+        return n
 
     scan_view = None                                      # 12/13 사용자: ㄹ 모양으로 왼쪽 위(먼 줄 1번 135)부터. 다음 라운드는 찾은 칸부터
     try:
@@ -213,8 +220,21 @@ def run(args):
             found = find_and_center(robot, log, views, k, keep, rank, why_not, early=True)
             if found is None:
                 empty += 1
+                if ag.SCAN_ROWS and scan_view is not None:
+                    # 12/13 사용자: "물체가 없다고 판단하면 왼쪽 위부터 차례로 ㄹ 모양으로 하고 기본자세로 돌아와"
+                    print('  찾은 칸부터 돈 한 바퀴에 없음 → 왼쪽 위(먼 줄 1번 135)부터 ㄹ 모양으로 한 번 더 확인')
+                    scan_view = None
+                    continue
                 # ㄹ 둘러보기는 한 바퀴가 두 줄(14칸)이고 판 대부분을 두 번씩 봄 → 한 바퀴에 없으면 끝
                 # (12/13 사용자: "다 옮겼는데 왜 계속 움직이지" — 예전엔 한 줄을 두 번 돌고 끝냄)
+                never_left = [s for s in spots.items if s.get('never')]
+                if never_left and empty <= 3:
+                    # 12/13 사용자: "아직 3개나 남았는데?" → 건너뛴 물체가 남아 있으면 끝내지 않고 바로 다시 시도
+                    for s in never_left:
+                        s.pop('never', None)
+                    print(f'  건너뛴 물체 {len(never_left)}개가 남아 있음 → 끝내지 않고 다시 시도')
+                    scan_view = None
+                    continue
                 if empty >= (1 if ag.SCAN_ROWS else 2):
                     outcome = 'done'
                     print(('ㄹ 한 바퀴(두 줄)' if ag.SCAN_ROWS else '두 번') + ' 둘러봐도 잡을 수 있는 물체 없음 → 끝')
@@ -283,7 +303,7 @@ def run(args):
             if retry:
                 print(f"  포기했던 물체 다시 시도 (실패 {s['n']}번)")
             forced = False
-            if plan['skip'] and plan['mode'] is not None and (cls in force_cls or retry):   # 옆 물체 때문에 건너뛴 경우만
+            if plan['skip'] and plan['mode'] is not None:   # 옆 물체 때문에 건너뛴 경우: 12/13 사용자 "모두 잡아야 돼" → 항상 시도
                 others = [q for q in objs if q is not obj0]
                 forced = True
                 plan = plan_grasp(obj, base, tbl, h_hint, True, others, rot=rot)
@@ -404,6 +424,9 @@ def run(args):
         else:
             outcome = 'max_rounds'
             print(f'{args.max_rounds}번 반복해서 멈춤')
+        if outcome in ('done', 'max_rounds'):
+            robot.go([HOME_BASE, *ag.OBS, ag.OBS_WRIST, ag.OBS_GRIP], 1200)   # 12/13 사용자: 끝나면 기본자세로
+            print(f'기본자세(관찰 자세, 1번 {HOME_BASE})로 돌아감')
     finally:
         try:                                              # 그리퍼가 닫힌 채 끝나면 (Ctrl+C 등) 서보가 계속 밀고 있음 → 풀어 둠
             from grasp import REST_GRIP
