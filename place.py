@@ -93,6 +93,7 @@ def plan_place(res, b):
             'seconds': round(sum(s / 1000 + SETTLE_S for s in steps), 1)}
 
 
+SHAKE_DEG = 25                   # 비닐을 놓을 때 손목을 좌우로 흔드는 각도
 HOLD_SOFT, HOLD_HARD = 2, 4      # 나르는 동안 그리퍼 명령 = 실제 각도 + 이만큼 (비닐·종이 / 플라스틱)
 
 
@@ -138,6 +139,11 @@ def place(arm, res, cls, bins, log=print):
         log(f'나르는 동안 그리퍼 명령 {st["c"]} (닫기 명령 {c0})')
     cmd, _ = move(arm, b['base'], p['r'], p['drop_z'], w, DROP_OPEN, 400)     # 놓기
     log('그리퍼 열어 놓음')
+    if cls == 'vinyl':
+        # 12/13 사용자: 비닐이 그리퍼에 껴서 놓지 못함 → 활짝 벌리고 손목을 좌우로 흔들어 떨어뜨림
+        for dw in (0, SHAKE_DEG, -SHAKE_DEG, SHAKE_DEG, -SHAKE_DEG, 0):
+            move(arm, b['base'], p['r'], p['drop_z'], max(0, min(180, w + dw)), 10, 150)
+        log('비닐: 활짝 벌리고 손목을 흔듦')
     cmd, _ = move(arm, b['base'], p['r'], p['carry_z'], w, DROP_OPEN, 500)    # 위로 빠짐
     return cmd
 

@@ -25,6 +25,7 @@ from arm_ik import H0, L2, L3, L4
 HERE = os.path.dirname(os.path.abspath(__file__))
 CAM = dict(d=-5.0, e=-2.5, delta=10.0, f=1604.0)
 FRAME_W, FRAME_H = 640, 480
+CAM_H_ABOVE = 27.7          # 관찰 자세에서 카메라의 판 위 높이(cm)
 EDGE_PX = 4                 # 화면 테두리에서 이만큼 안의 점은 '화면에 잘린 점'
 MIN_EDGE_CM = 2.0           # 이보다 짧은 변은 방향 계산에서 뺌
 DIR_BIN = 10                # 방향 히스토그램 칸(도)

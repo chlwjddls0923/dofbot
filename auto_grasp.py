@@ -1034,14 +1034,18 @@ def plan_grasp(obj, base, table, h_hint=0.0, force=False, others=(), rot=False):
         notes.append(f"화면 아래 끝에 조금만 보임 (높이 {obj['bbox'][3]:.0f}px, 로봇 바로 앞): 먼 쪽 끝 {r_top:.1f}cm - {SLIVER_IN_CM} = {r:.1f}cm 를 손가락 좌우로 수직으로 잡음")
         px, py = float(xs_s.mean()), float(r_to_y(r, table))
         wrist_est, stand, mid, h = 90, None, False, 0.0
-    # Task 2 (12/13): 종이 상자류(종이팩·종이상자)는 box_plan 으로 계획 — 사용자 "짧은 쪽을 잡아야 하고 긴 쪽의 중간을 잡는 게 가장 좋아"
-    #   윤곽의 긴 변 방향 → 그 직각으로 닫음, 긴 쪽은 보이는 부분의 중간, 짧은 쪽은 로봇 쪽 가장자리(판에 닿은 변) 기준.
-    #   거리는 실측 카메라 모델로 직접 계산 (가까운 쪽 거리 표는 컵 규칙에 맞춘 옛 값이라 실측보다 최대 3.3cm 가까움).
-    #   상자 모양이 아니면(구긴 종이 등) None → 아래 기존 규칙 그대로
+    # Task 2 (12/13): 모든 물체를 가운데 기준으로 잡음 — 사용자 "짧은 쪽을 잡아야 하고 긴 쪽의 중간을 잡는 게 가장 좋아",
+    #   "플라스틱 컵은 처음에 너무 끝을 잡아서 안 잡혔어. 다른 물건도 종이팩처럼 중간을 잡는 게 가장 정확해"
+    #   예전 규칙(로봇 쪽 끝 + 반폭, 끝에서 5cm, 가장자리 + 3cm)은 가까운 쪽 거리 표 오차(최대 3.3cm)와 겹쳐 물체의 끝을 집음.
+    #   1) 길쭉한 물체(종이팩·상자·누운 컵·병): box_plan — 긴 변 방향의 직각으로 닫고, 긴 쪽은 보이는 부분의 중간,
+    #      짧은 쪽은 로봇 쪽 가장자리(판에 닿은 변) 기준
+    #   2) 그 밖(구긴 종이·비닐·둥글게 보이는 컵): 윤곽 전체를 판 위 좌표로 바꾼 가운데. 손목은 위에서 정한 대로
+    #   거리는 실측 카메라 모델로 직접 계산. 세운 병(옆에서 잡기)·화면 아래 조각은 그대로
     box_dir, true_w, box_mid, box_base = None, None, False, None
-    if BOX_WRIST and not soft and stand is None and not sliver and obj.get('name') != 'plastic':
+    if BOX_WRIST and stand is None and not sliver:
         import box_plan as _bp
-        bp = _bp.box_plan(mask, base, FWD if VIEW_DR else OBS, grip_gap(10))
+        jv = FWD if VIEW_DR else OBS
+        bp = None if soft else _bp.box_plan(mask, base, jv, grip_gap(10))
         if bp is not None:
             r, wrist_est, box_base = bp['r'], bp['wrist'], bp['base']
             px, py = bp['img_pt']
@@ -1049,6 +1053,18 @@ def plan_grasp(obj, base, table, h_hint=0.0, force=False, others=(), rot=False):
             true_w = None if bp['near_cut'] else bp['width']
             h, h_assumed, mid = 0.0, False, False
             notes.extend(bp['notes'])
+        else:
+            ys_v, xs_v = np.nonzero(mask)
+            kv = max(1, len(xs_v) // 6000)
+            gx_v, gs_v = _bp.pix_to_ground(xs_v[::kv], ys_v[::kv], jv)
+            xc, sc = float(gx_v.mean()), float(gs_v.mean())
+            r_v = math.hypot(xc, sc)
+            h_c = DEFAULT_H.get(obj.get('name'), 3.0)
+            r_v -= (r_v - _bp.cam_pose(jv)[0][0]) * (h_c / 2) / _bp.CAM_H_ABOVE     # 윗면이 멀리 보이는 만큼 (높이의 절반)
+            notes.append(f'가운데: 윤곽 전체를 판 위 좌표로 바꾼 가운데 (높이 {h_c}cm 의 절반 보정) → {r_v:.1f}cm (예전 규칙 {r:.1f}cm)')
+            ic = int(np.argmin((gx_v - xc) ** 2 + (gs_v - sc) ** 2))
+            r, box_base = r_v, base - math.degrees(math.atan2(sc, xc))
+            px, py = float(xs_v[::kv][ic]), float(ys_v[::kv][ic])
     grasp_base = int(round(base - (px - FRAME_W / 2) / PX_PER_DEG))
     if box_base is not None:
         grasp_base = int(round(box_base))
