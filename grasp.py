@@ -74,8 +74,9 @@ GRIP_CATCH_DEG = 5    # 그리퍼가 명령의 이만큼 안까지 따라오면 
 # 12/13 책상 높이 실측 (tools/probe_table.py → table_floor.json): 모델 높이로 책상이 거리마다 -2.3 ~ -3.5 (코드는 -4 로 가정)
 #   → MIN_Z(-5) 까지 내려가면 책상을 1~2.5cm 밀어붙임. 표가 있으면 '책상 - FLOOR_MARGIN' 보다 낮게는 명령하지 않음
 TABLE_FLOOR_FILE = os.path.join(HERE, 'table_floor.json')
-FLOOR_MARGIN = 0.2    # 책상보다 이만큼 아래까지만 명령 (12/13 0.5 → 0.2: 판을 누르면 로봇 몸통이 들리거나(고정이 떨어짐)
+FLOOR_MARGIN = 0.2    # (12/13 오후부터 안 씀: 바닥 한계는 책상 + GRIP_CLEAR) 책상보다 이만큼 아래까지만 명령 (12/13 0.5 → 0.2: 판을 누르면 로봇 몸통이 들리거나(고정이 떨어짐)
                       #   붙어 있으면 관절 서보가 판을 밀며 드르륵. 판 높이를 실측했으니 눌러서 닿음을 확인할 필요 없음)
+BACKOFF_SETTLE_S = 0.3  # 물체에 닿아 올린 뒤 닫기 전에 더 기다림 (명령 0.2초 + 0.15초 만에 닫으면 덜 올라온 채 닫힘)
 GRIP_CLEAR = 0.3      # 그리퍼를 닫는 높이는 항상 '책상 + 이만큼' 이상 (12/13 빈 우드락 시험: 판 -0.5 에서 닫으면 손가락이 판에
                       #   끌려 75도에서 막히고 몸통이 들림, 판 +0.14 에서는 끝까지 닫힘. 과자봉지 2번 실패도 같은 원인)
 
@@ -272,11 +273,16 @@ def grasp(arm, b, r, w, close=GRIP_CLOSE, grip=True, allow_tilt=False, from_top=
     if tf is not None:
         # 기울여 잡을 때 손목이 90이 아니면 낮은 손가락이 그리퍼 중심보다 dz/2 아래 → 그만큼 위에서 멈춤
         tdz = (p['dz'] or 0) / 2 if not from_top and mode in ('tilt', 'forced_tilt') and p.get('dz') else 0
-        tfl = round(tf + tdz - FLOOR_MARGIN, 2)
         grip_min = round(tf + tdz + GRIP_CLEAR, 2)
-        if tfl > floor:
-            log(f'책상 높이 {tf:.1f}cm (실측) → {tfl}cm 보다 낮게는 안 내려감')
-            floor = tfl
+        # 12/13: 판을 눌러서 닿음을 확인하지 않음. 바닥 한계 = 판 + GRIP_CLEAR (예전: 판 - FLOOR_MARGIN)
+        #   우드락 닫기 시험(results/foam_test_20261213_124650.json, 같은 잡는 높이 -3.04):
+        #   ① 판을 눌러 '닿음'으로 본 뒤 0.46cm 올려 닫음 → 88도에서 걸려 갈리는 소리 (사용자 확인)
+        #   ②③ 판을 누르지 않고 내려왔다가 같은 높이에서 닫음 → 166~167 까지 깨끗하게 닫힘
+        #   눌렸던 팔은 올려도 기어 유격만큼 덜 올라가 손가락이 판에 붙은 채 닫힘. 처음 코드(main)는 판을 이렇게 누르지 않았음
+        #   (12/12 저녁 base_dz 로 닿음 판정이 둔해져 더 깊이 누름)
+        if grip_min > floor:
+            log(f'책상 높이 {tf:.2f}cm (실측) → {grip_min}cm 보다 낮게는 안 내려감 (판을 누르지 않음)')
+            floor = grip_min
     hz = hover_z(r)
     log(f'물체 위 {hz}cm로 이동' + ('' if hz == HOVER_Z else f' (가까워서 {HOVER_Z}cm까지 못 올라감)'))
     move(arm, b, r, hz, w, open_angle, 1000)
@@ -343,6 +349,7 @@ def grasp(arm, b, r, w, close=GRIP_CLOSE, grip=True, allow_tilt=False, from_top=
         #   (12/12: 2.5cm 에서 닿고 2.8cm 를 166도 고정으로 가려다 '닿을 수 없는 위치' → 물체를 못 잡는 것으로 처리했음)
     if abs(grip_z - z) > 1e-6:
         move(arm, b, r, grip_z, w, open_angle, 200, grip_a4)
+        time.sleep(BACKOFF_SETTLE_S)            # 막혔다 올라갈 때 팔이 다 올라온 뒤 닫음 (처음 코드는 0.35초 기다렸음)
 
     res = {'base': b, 'r': r, 'wrist': w, 'mode': mode, 'open': open_angle, 'close': close, 'contact_z': contact, 'grip_z': grip_z,
            'a4': grip_a4, 'grip_real': None, 'lifted': None, 'lift_real': None}
