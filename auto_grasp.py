@@ -128,6 +128,7 @@ STAND_R = 1.8                # 세운 야구르트 몸통 반지름 (사용자 �
 STAND_NECK_H = 5.5           # 판에서 목 가운데까지 (cm)
 STAND_REACH_ADD = 0.3        # 팔이 모델보다 0.2~0.5cm 덜 나감
 STAND_MAX_W = 8.3            # 세운 병으로 보는 최대 폭 (사진 폭 기준: 야구르트 7.0~7.9, 누운 컵 8.6~11.0). 142949: 멀리 누운 컵(11.0)을 세운 병으로 봄
+STAND_MAX_TRUE_W = 5.2       # 세운 병으로 보는 최대 실제 폭(cm). 야구르트 지름 3.6, 뒤집힌 컵 6~7
 STAND_SA_MAX = 30            # 긴 물체로 보여도 긴 축이 앞뒤(±30도)면 세운 병으로 봄 (멀리 세운 병은 앞뒤로 길게 찍힘, 141523)
 CUP_CENTER_H = 4.0           # 12/13 놓아서 잰 값(results/place_calib): 보이는 윤곽 무게중심은 판 위 약 4cm 높이의 점으로 보면 맞음
                              #   (누운 컵 16cm → 16.0, 18cm → 17.9, 세운 야구르트 약 21.6 → 21.2). 5.3 이면 1.5~2cm 앞을 잡음
@@ -1006,6 +1007,14 @@ def plan_grasp(obj, base, table, h_hint=0.0, force=False, others=(), rot=False):
         r_near = y_to_r(float(yb), table)
         r_axis = r_near + STAND_R + STAND_REACH_ADD
         w_st = short_px / px_per_cm(r_axis)
+        # 실제 폭: 윤곽 아래 30%(판에 닿은 쪽)의 좌우 폭을 판 위 좌표로 (사진 폭 환산은 실제보다 1.4~1.6배 커서 컵과 병을 못 가름)
+        import box_plan as _bp
+        band_s = ys_a >= yb - 0.3 * (yb - int(ys_a.min()))
+        _, gs_s = _bp.pix_to_ground(xs_a[band_s], ys_a[band_s], FWD if VIEW_DR else OBS)
+        w_true_st = float(gs_s.max() - gs_s.min())
+        if w_true_st > STAND_MAX_TRUE_W and w_st <= STAND_MAX_W:
+            notes.append(f'세운 병 모양이지만 실제 폭 {w_true_st:.1f}cm > {STAND_MAX_TRUE_W} → 병이 아님 (컵 등)')
+            w_st = STAND_MAX_W + 1
         if not straight2 and (not long_obj or abs(sa) <= STAND_SA_MAX) and w_st > STAND_MAX_W:
             notes.append(f'세운 병 모양이지만 폭 {w_st:.1f}cm > {STAND_MAX_W} → 누운 컵으로 봄')
         if not straight2 and (not long_obj or abs(sa) <= STAND_SA_MAX) and w_st <= STAND_MAX_W:
