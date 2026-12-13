@@ -4,7 +4,7 @@
   둘러보기(YOLO) → 가장 가까운 물체 → 잡기 → 잡혔는지 확인 → 종류별 수거 위치(bins.json)에 놓기 → 반복
 
   PY=~/choi/.venv-yolo11/bin/python
-  $PY run_wrist_task.py                     # 물체를 전부 치움 (모델: models/ncnn_wrist_seg_v5d_c3, 아래 DEFAULT_MODEL)
+  $PY run_wrist_task.py                     # 물체를 전부 치움 (모델: models/ncnn_wrist_seg_v5d_c4_rb, 아래 DEFAULT_MODEL)
   $PY run_wrist_task.py --plan-only         # 처음 시험: 찾고 계획만 출력, 팔은 둘러보기만
   $PY run_wrist_task.py --once              # 하나만 옮기고 끝
   $PY run_wrist_task.py --force-cls paper   # 구겨진 종이는 그리퍼보다 넓게 재져도 눌러 잡기 시도
@@ -47,8 +47,12 @@ NEVER_RECHECK_ROUNDS = 5      # '못 잡는 자리·방향'으로 건너뛴 물�
 SHADOW_DEG = 25               # 화면 끝에 걸친 조각이, 잘린 쪽으로 이 각도 안에 있는 '못 잡는 물체'의 일부라고 봄
                               # (12/12: 건너뛴 병의 끝 조각이 옆 사진에 걸쳐 보여 5라운드를 쫓음)
 RECHECK_DH, RECHECK_DR = 1.5, 1.0   # 닿은 높이가 계획 높이보다 이만큼(cm) 높고, 다시 계산한 거리가 이만큼(cm) 다르면 자리를 옮김
-# 기본 모델: 12/12 재학습 YOLO11n-seg (dataset_seg_v5d, paper/vinyl/plastic). 12/11 사진 30/30 찾고 종류 30/30
-DEFAULT_MODEL = os.path.join(HERE, 'models', 'ncnn_wrist_seg_v5d_c3')
+# 기본 모델: 12/13 최종 YOLO11n-seg v5d_c4_rb (paper/vinyl/plastic/other, 밝기·색 증강).
+#   평가 환경 33가지 변형 합계 96.6% (c3 82.0%), 파이 NCNN 109ms (train/label/records/robust_v5d.md, pi_compat_v5d_c4_rb.md)
+#   예전 기본: models/ncnn_wrist_seg_v5d_c3 (3종)
+DEFAULT_MODEL = os.path.join(HERE, 'models', 'ncnn_wrist_seg_v5d_c4_rb')
+# 잡지 않는 종류: other = 과제 물체가 아닌 것(배경 오검출 포함). 목표로 고르지 않고 옆 물체로도 따지지 않음 (12/13)
+SKIP_CLS = {'other'}
 
 
 def default_model():
@@ -136,7 +140,7 @@ def run(args):
     bins = load_bins()
     table = load_table()
     force_cls = set(args.force_cls or [])
-    missing = [n for n in ag.DETECTOR.names.values() if n not in bins]
+    missing = [n for n in ag.DETECTOR.names.values() if n not in bins and n not in SKIP_CLS]
     if missing:
         raise SystemExit(f'bins.json 에 수거 위치가 없는 종류: {missing}')
     spots = Spots()
@@ -149,6 +153,8 @@ def run(args):
 
     def why_not(o, base):
         """이 물체를 고르지 않는 이유 (고를 수 있으면 None): 색종이 위 물체(이미 놓은 것), 못 잡는 자세로 놓인 물체."""
+        if o.get('name') in SKIP_CLS:
+            return f"잡지 않는 종류 ({o.get('name')})"
         xy = obj_xy(o, base, table)
         if in_bin(xy, bins):
             return '색종이 위 (이미 놓은 물체)'
@@ -350,7 +356,7 @@ def run(args):
 def main():
     ap = argparse.ArgumentParser(description='손목 카메라만으로 찾기 → 잡기 → 종류별로 놓기 반복')
     ap.add_argument('--claude', action='store_true', help='YOLO 대신 Claude 가 사진을 보고 인식·분류 (results/claude_req)')
-    ap.add_argument('--model', help='YOLO 모델 (.pt 또는 NCNN 폴더). 안 주면 models/ncnn_wrist_seg_v5d_c3')
+    ap.add_argument('--model', help='YOLO 모델 (.pt 또는 NCNN 폴더). 안 주면 models/ncnn_wrist_seg_v5d_c4_rb')
     ap.add_argument('--conf', type=float, default=ag.YOLO_CONF)
     ap.add_argument('--once', action='store_true', help='하나만 옮기고 끝')
     ap.add_argument('--plan-only', action='store_true', help='둘러보고 계획만 출력 (잡지 않음)')

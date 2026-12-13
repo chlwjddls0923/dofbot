@@ -227,8 +227,16 @@ SHAPE_MIN_COVER = 0.35       # 상자 안 윤곽이 상자 면적의 이보다 �
 class YoloDetector:
     def __init__(self, path, conf=YOLO_CONF):
         from ultralytics import YOLO
-        # seg 모델(12/11 seg_v1)이면 물체 윤곽도 모델이 줌. NCNN 폴더는 metadata.yaml 의 task 를 따름
-        self.m = YOLO(path)
+        # seg 모델(12/11 seg_v1)이면 물체 윤곽도 모델이 줌.
+        # NCNN 폴더는 metadata.yaml 의 task 를 직접 읽어 넘김. 파이의 ultralytics 8.3.253 은 폴더만 주면 detect 로 열어
+        # seg 모델의 종류 번호가 깨짐 (12/13 시험: KeyError 17, train/label/records/pi_compat_v5d_c4_rb.md)
+        task = None
+        meta = os.path.join(path, 'metadata.yaml')
+        if os.path.isdir(path) and os.path.exists(meta):
+            import yaml
+            with open(meta) as f:
+                task = (yaml.safe_load(f) or {}).get('task')
+        self.m = YOLO(path, task=task)
         self.conf = conf
         # NCNN은 변환할 때 입력 크기가 고정됨 (train/export_ncnn.py: 480x640_ncnn_model)
         # NCNN 은 폴더. 'ncnn' 글자로 보면 models/ncnn_wrist_seg_v5d_c3/best.pt 도 NCNN 으로 봄 (12/12)
