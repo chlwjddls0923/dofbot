@@ -82,6 +82,10 @@ FINGER_DROP = [(10, 0.0), (50, 1.0), (130, 3.1), (150, 3.1), (165, 3.5), (170, 3
 #   활짝(10) 기준 내려온 양 cm. 50 → 1.0, 130 → 3.1, 150 → 3.0, 165 → 3.5 (150 은 130 이상으로 맞춤, 170 은 늘린 값)
 #   그래서 '판 + 0.3' 에서 벌린 채 닫으면 손끝이 판을 3cm 넘게 파고들어 갈렸음 → 닫을 높이에 이만큼 더함
 BACKOFF_SETTLE_S = 0.3  # 물체에 닿아 올린 뒤 닫기 전에 더 기다림 (명령 0.2초 + 0.15초 만에 닫으면 덜 올라온 채 닫힘)
+LEVEL_CLEAR = 0.5     # 손끝 높이 유지(level)로 닫을 때 벌린 손끝과 판 사이 (닫는 내내 이 높이)
+LEVEL_SLOW = 1.3      # level 로 닫을 때는 팔이 따라 올라오게 닫는 시간을 이만큼 늘림
+LEVEL_LEAD_S = 0.06   # 팔은 그리퍼보다 이만큼 앞선 각도 기준으로 올림 (늦으면 손끝이 판에 끌림)
+LEVEL_CMD_MS = 80     # level 로 닫을 때 한 단계 명령 시간 (명령 간격 약 50ms)
 GRIP_CLEAR = 0.3      # 그리퍼를 닫는 높이는 항상 '책상 + 이만큼' 이상 (12/13 빈 우드락 시험: 판 -0.5 에서 닫으면 손가락이 판에
                       #   끌려 75도에서 막히고 몸통이 들림, 판 +0.14 에서는 끝까지 닫힘. 과자봉지 2번 실패도 같은 원인)
 
@@ -158,7 +162,7 @@ def finger_drop(g):
     return pts[-1][1]
 
 
-def close_grip(arm, q5, close, log=print, hold=None, settle_hold=None):
+def close_grip(arm, q5, close, log=print, hold=None, settle_hold=None, level=None):
     """그리퍼를 닫으면서 0.04초마다 각도를 읽어, 물체에 걸려 GRIP_STALL_S 동안 거의 안 움직이면
     바로 명령을 (걸린 각도 + hold) 로 낮춤. 끝까지 밀며 서보가 최대 힘으로 버티는 시간을 1~1.5초 → 약 0.15초로.
     q5: 1~5번 관절 각도 (지금 자세 그대로, joints5 또는 read6()[:5])
@@ -171,11 +175,22 @@ def close_grip(arm, q5, close, log=print, hold=None, settle_hold=None):
     # (닫는 거리가 짧은데 0.8초를 주면 천천히 닫혀 걸린 것으로 잘못 볼 수 있음)
     span = abs(close - g_start) if g_start is not None else 160
     ms = int(max(250, GRIP_CLOSE_MS * min(span, 160) / 160))
-    cmd = arm.write6([*q5, close], ms)
-    close = cmd[5]                              # 관절 범위로 잘린 값
+    if level is None:
+        cmd = arm.write6([*q5, close], ms)
+        close = cmd[5]                          # 관절 범위로 잘린 값
+    else:
+        # level: 그리퍼를 조금씩 닫으면서, 그 각도에서 손끝이 내려온 만큼 팔을 올린 자세를 같이 보냄 (손끝 높이 유지)
+        ms = int(ms * LEVEL_SLOW)
+        g_from = g_start if g_start is not None else 10
+        cmd = [*q5, close]
     t0 = time.time()
     hist, stalled = [], None
     while time.time() - t0 < ms / 1000 + 0.4:
+        if level is not None:
+            frac = min(1.0, (time.time() - t0 + LEVEL_LEAD_S) / (ms / 1000))
+            g_cmd = int(round(g_from + (close - g_from) * frac))
+            q5 = level(g_cmd)
+            arm.write6([*q5, g_cmd], LEVEL_CMD_MS)
         time.sleep(GRIP_POLL_S)
         g = arm.read_joint(6)
         if g is None:
@@ -189,10 +204,14 @@ def close_grip(arm, q5, close, log=print, hold=None, settle_hold=None):
             stalled = g
             break
     final = close
+    if level is not None and stalled is not None:
+        q5 = level(stalled)                     # 걸린 각도 기준 높이로 (명령이 앞서간 만큼 더 올라가 있었음)
     if stalled is not None and stalled + hold < close:
         final = int(stalled + hold)
         arm.write6([*q5, final], 100)
         log(f'닫다가 {stalled}도에서 걸림 ({hist[-1][0]:.2f}초) → 명령 {close} → {final} 로 낮춤 (+{hold})')
+    elif level is not None:
+        arm.write6([*q5, final], 100)
     # 눌리는 물체는 낮춘 명령 쪽으로 계속 닫힘 → 명령에 따라붙으면 (지금 각도 + hold) 로 다시 올려 줌 (close 까지).
     #   12/13 사용자: 힘없는 투명 비닐은 끝까지 닫혀야 잡힘 (run1 2라운드: 107 에서 걸린 뒤 132 로 낮춤 → 들어올리다 빠짐).
     #   명령과 실제의 차이는 늘 hold 이하라 끝까지 밀어도 최대 힘으로 갈지 않음. 단단한 물체는 안 닫히므로 걸린 각도 + hold 에 머묾
@@ -210,6 +229,8 @@ def close_grip(arm, q5, close, log=print, hold=None, settle_hold=None):
         g0 = g1
         if final < close and g1 >= final - GRIP_CATCH_DEG:
             final = int(min(close, g1 + hold))
+            if level is not None:
+                q5 = level(g1)                  # 눌려 더 닫힌 만큼 손끝이 내려옴 → 팔도 따라 올림
             arm.write6([*q5, final], 100)
             hist.append((round(now - t0, 3), g1, final))      # (시각, 각도, 새 명령)
             t_move, g_ref = now, g1
@@ -261,7 +282,7 @@ def plan_vertical(r):
 
 def grasp(arm, b, r, w, close=GRIP_CLOSE, grip=True, allow_tilt=False, from_top=False, safe=False,
           open_angle=GRIP_OPEN, gap_cm=GAP_CM, known_top=None, log=print, recheck=None, dz_max=None, grip_up=0.0, settle_hold=None,
-          contact_close=None, clear=None):
+          contact_close=None, clear=None, level=False):
     """물체 위로 가서 닿을 때까지 내려간 뒤 잡고 들어올림.
 
     from_top: 8cm부터 닿는지 확인하며 내려가고, 그리퍼는 높이마다 수직에 가장 가까운 각도 (11/30 과자 상자)
@@ -303,7 +324,11 @@ def grasp(arm, b, r, w, close=GRIP_CLOSE, grip=True, allow_tilt=False, from_top=
         # contact_close: 물체 폭에 닿을 것으로 보는 그리퍼 각도. 손끝은 처음 닫힐 때 대부분 내려오고(10→101 에서 2.3cm, 간격은 6.0→5.5)
         #   그 뒤엔 옆으로 좁아짐 → 닫기 명령(170) 기준이면 폭 있는 물체에 닿는 순간 손끝이 판 위 1~2cm 에 떠서 윗부분만 집거나 위로 지나감
         #   (12/13 학습 안 한 담배갑 5.5x2.2cm: 닿을 때 아래 손가락 1.6cm·위 손가락 2.8cm → 빈손 4번). 닿는 순간 손끝이 판 + GRIP_CLEAR 가 되게 함
-        if contact_close is not None and contact_close < close:
+        if level:
+            # 12/13 사용자: "완전히 내려가서 그리퍼를 닫으면서 아주 조금 올라오는 건? 올라오는 높이는 그리퍼가 닫힐 때 차이로 계산"
+            clr, drop = LEVEL_CLEAR, 0.0
+            log(f'닫는 동안 손끝이 내려오는 만큼 팔을 올려 손끝 높이를 유지 → 벌린 손끝을 판 위 {clr}cm 까지 내림')
+        elif contact_close is not None and contact_close < close:
             drop0 = drop
             drop = finger_drop(contact_close) - finger_drop(open_angle)
             log(f'물체 폭에 닿는 각도 {contact_close} 기준: 손끝 내려옴 {drop0:.1f} → {drop:.1f}cm (닿는 순간 손끝이 판 위 {clr}cm)')
@@ -367,7 +392,7 @@ def grasp(arm, b, r, w, close=GRIP_CLOSE, grip=True, allow_tilt=False, from_top=
             log(f'닿은 높이 {contact:.1f}cm 로 잡을 자리를 다시 계산: 거리 {r} → {alt["r"]}cm, 1번 {b} → {alt["base"]}')
             res = grasp(arm, alt['base'], alt['r'], alt['wrist'], alt['close'], grip=grip, safe=True,
                         open_angle=alt['open'], gap_cm=alt['gap_cm'], known_top=contact, log=log,
-                        dz_max=alt.get('dz_max'))
+                        dz_max=alt.get('dz_max'), level=level)
             res['first_contact'] = {'base': b, 'r': r, 'wrist': w, 'contact_z': contact}
             return res
     if contact is None:
@@ -394,7 +419,21 @@ def grasp(arm, b, r, w, close=GRIP_CLOSE, grip=True, allow_tilt=False, from_top=
         return res
     # 닫는 동안 그리퍼를 계속 읽어 물체에 걸리면 바로 명령을 낮춤 (close_grip). 눌리는 물체(비닐·종이)는
     # 낮춘 명령 안에서 조금 더 닫히므로 멈출 때까지 본 뒤 들어올림 (12/12 과자 봉지: 덜 쥔 채로 들어올리다 놓침)
-    cmd, stalled, g0, close, hist = close_grip(arm, joints5(b, r, grip_z, w, grip_a4), close, log, settle_hold=settle_hold)
+    lvl = None
+    if level:
+        last = [joints5(b, r, grip_z, w, grip_a4)]
+
+        def lvl(g):
+            """그리퍼 각도 g 일 때 손끝이 grip_z 높이에 그대로 있도록 올린 1~5번 관절 (못 가는 높이면 마지막 자세 그대로)."""
+            zz = round(grip_z + finger_drop(max(g, open_angle)) - finger_drop(open_angle), 2)
+            for a in ((grip_a4, None) if grip_a4 is not None else (None,)):
+                try:
+                    last[0] = joints5(b, r, zz, w, a)
+                    break
+                except Unreachable:
+                    continue
+            return last[0]
+    cmd, stalled, g0, close, hist = close_grip(arm, joints5(b, r, grip_z, w, grip_a4), close, log, settle_hold=settle_hold, level=lvl)
     log(f'닫기: 그리퍼 cmd={cmd[5]}' + (f' 걸림 {stalled}' if stalled is not None else ' 끝까지 닫힘')
         + f' → 멈춘 뒤 {g0} (명령 {close})')
     res['grip_real'] = g0
