@@ -7,9 +7,9 @@
 |---|---|---|
 | GitHub `main` (= 파이 `~/choi/dofbot` 커밋 c01b416) | 12/11까지 | `bins.json` 실측값 포함 |
 | 맥 `feat/wrist-seg-manual` | 9a10c4c에서 갈라짐, `main`의 c01b416·fc86958 등 5개가 없음 | 로봇 코드 수정 1건(0103a6b): NCNN task를 `metadata.yaml`에서 읽기, `other`·`chocopie`는 잡지 않음 |
-| 파이 `~/choi/dofbot` 작업본 | **커밋 안 됨**, 5개 파일 +1001/−182줄, 12/12 20:08 | 실제로 로봇이 쓰는 코드. 12/12 실물 시험 반영. 0103a6b의 수정은 없음 |
+| 파이 `~/choi/dofbot` 작업본 | **커밋 안 됨**, 5개 파일 +1001/−182줄, 마지막 수정 12/12 21:08 KST(파이 시계 20:08) | 실제로 로봇이 쓰는 코드. 12/12 실물 시험 반영. 0103a6b의 수정은 없음 |
 
-- `~/choi/dofbot_claude`는 git이 아닌 사본이다(12/12 19:37 복사, `--claude` 실물 시험용).
+- `~/choi/dofbot_claude`는 git이 아닌 사본이다(12/12 20:37 KST 복사, `--claude` 실물 시험용). 파이 시계는 한국보다 1시간 늦다. 바뀐 이유는 `pi_code_history_1211_1212.md`.
 
 ## 2. 파이 환경
 - 가상환경 `~/choi/.venv-yolo11`: ultralytics 8.3.253, torch 2.1.2, OpenCV 4.8.1. **`ncnn` 패키지는 없다.**
