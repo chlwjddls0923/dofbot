@@ -13,7 +13,7 @@ const x0=118, x1=500, max=22, sx=(x1-x0)/max, bh=30;
 el('text',{x:8,y:16,class:'t'},'물체 1개를 옮기는 시간의 구간별 구성 (초)');
 let lx=118; stages.forEach((s,i)=>{el('rect',{x:lx,y:27,width:10,height:10,rx:2,fill:colors[i]});const t=el('text',{x:lx+14,y:36,class:'l'},s);lx+=14+s.length*11+16;});
 for(let t=0;t<=20;t+=5){const x=x0+t*sx;el('line',{x1:x,y1:52,x2:x,y2:168,stroke:t?'#e3e3e3':'#191919','stroke-width':1});el('text',{x:x,y:182,class:'g','text-anchor':'middle'},t);}
-el('text',{x:x1,y:198,class:'g','text-anchor':'end'},'각 실행에서 옮긴 물체의 평균. 값은 [Table 10]과 같음');
+el('text',{x:x1,y:198,class:'g','text-anchor':'end'},'각 실행에서 옮긴 물체의 평균');
 rows.forEach((r,ri)=>{const y=62+ri*56;
   el('text',{x:x0-8,y:y+14,class:'l','text-anchor':'end','font-weight':700},r.name);
   el('text',{x:x0-8,y:y+27,class:'g','text-anchor':'end'},r.sub);
