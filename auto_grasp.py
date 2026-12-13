@@ -123,6 +123,7 @@ STAND_SIDE = True            # 12/13 사용자: 세운 병은 바로 위에서 �
 STAND_R = 1.8                # 세운 야구르트 몸통 반지름 (사용자 실측 지름 3.6cm, 높이 8, 목 높이 5.5, 목 지름 2.3)
 STAND_NECK_H = 5.5           # 판에서 목 가운데까지 (cm)
 STAND_REACH_ADD = 0.3        # 팔이 모델보다 0.2~0.5cm 덜 나감
+STAND_MAX_W = 8.3            # 세운 병으로 보는 최대 폭 (사진 폭 기준: 야구르트 7.0~7.9, 누운 컵 8.6~11.0). 142949: 멀리 누운 컵(11.0)을 세운 병으로 봄
 STAND_SA_MAX = 30            # 긴 물체로 보여도 긴 축이 앞뒤(±30도)면 세운 병으로 봄 (멀리 세운 병은 앞뒤로 길게 찍힘, 141523)
 CUP_CENTER_H = 4.0           # 12/13 놓아서 잰 값(results/place_calib): 보이는 윤곽 무게중심은 판 위 약 4cm 높이의 점으로 보면 맞음
                              #   (누운 컵 16cm → 16.0, 18cm → 17.9, 세운 야구르트 약 21.6 → 21.2). 5.3 이면 1.5~2cm 앞을 잡음
@@ -136,8 +137,9 @@ BOTTOM_PICK_Y = 455          # 화면 아래로 잘린 물체는 이 높이(로�
 DET_THR = 28                 # 책상 색과의 차이 기준 (Lab). 흰 물체를 못 찾으면 낮추기
 MIN_AREA = 2500
 CLOSE_PX = 11                # 윤곽 잇기 크기. 21이면 흰 상자가 안 갈라지지만 0.6cm 간격 물체가 합쳐짐
-NEAR_Y = 300                 # 물체 아래끝이 이보다 위(먼 곳)면 무시 (책상 밖 배경 제거)
-NEAR_Y_CENTER = 260          # 가운데로 맞출 때와 그 뒤 계획은 이만큼까지 봄. 둘러볼 때 아래끝 y≈305 로 경계에 걸친
+NEAR_Y = 245                 # 물체 아래끝이 이보다 위(먼 곳)면 무시 (책상 밖 배경 제거). 12/13 300 → 245:
+                             #   평가 구역은 반지름 23cm 인데 300 은 약 20.4cm → 구긴 종이·과자봉지(앞 변 20cm 넘음)를 끝까지 못 봄 (142949)
+NEAR_Y_CENTER = 215          # 가운데로 맞출 때와 그 뒤 계획은 이만큼까지 봄. 둘러볼 때 아래끝 y≈305 로 경계에 걸친
                              # 요구르트병이 돌리면 300 밖으로 빠져 '놓침'을 10라운드 반복 (12/12)
 EDGE_PX = 10                 # 상자가 화면 좌우 끝에서 이만큼 안이면 '끝에 걸침' (일부만 보여 위치·폭이 틀림)
 MATCH_PX = 150               # 돌린 뒤 예상 위치에서 이만큼 넘게 떨어진 물체는 다른 물체 (12/12: 99→113→95 로 두 물체 사이를 오감)
@@ -807,12 +809,15 @@ def plan_grasp(obj, base, table, h_hint=0.0, force=False, others=(), rot=False):
     if STAND_SIDE and obj.get('name') == 'plastic' and not obj['touches_bottom'] and not soft:
         e2 = near_edge_line(mask, obj['cx'], table)
         straight2 = bool(e2 is not None and e2[0] and abs(e2[1]) <= 60)
-        if not straight2 and (not long_obj or abs(sa) <= STAND_SA_MAX):
-            ys_a, xs_a = np.nonzero(mask)
-            yb = int(ys_a.max())
+        ys_a, xs_a = np.nonzero(mask)
+        yb = int(ys_a.max())
+        r_near = y_to_r(float(yb), table)
+        r_axis = r_near + STAND_R + STAND_REACH_ADD
+        w_st = short_px / px_per_cm(r_axis)
+        if not straight2 and (not long_obj or abs(sa) <= STAND_SA_MAX) and w_st > STAND_MAX_W:
+            notes.append(f'세운 병 모양이지만 폭 {w_st:.1f}cm > {STAND_MAX_W} → 누운 컵으로 봄')
+        if not straight2 and (not long_obj or abs(sa) <= STAND_SA_MAX) and w_st <= STAND_MAX_W:
             xb = float(xs_a[ys_a >= yb - 6].mean())
-            r_near = y_to_r(float(yb), table)
-            r_axis = r_near + STAND_R + STAND_REACH_ADD
             notes.append(f'세운 병으로 봄: 바닥 앞 변 y {yb} → {r_near:.1f}cm + 반지름 {STAND_R} + 팔 보정 {STAND_REACH_ADD} = {r_axis:.1f}cm, '
                          f'뒤에서 목({STAND_NECK_H}cm)을 옆으로 잡음 (이전 계획 {r:.1f}cm 손목 {wrist_est})')
             px, py, r = xb, float(r_to_y(r_axis, table)), r_axis
@@ -839,6 +844,10 @@ def plan_grasp(obj, base, table, h_hint=0.0, force=False, others=(), rot=False):
     # 내려가는 방법: 수직(약 10~16cm), 아니면 손가락이 좌우로 닫힐 때만 기울여서 (arm_ik.descent_plan)
     # 옆으로 누운 플라스틱(병): 단면이 둥글어 기운 채로 지름을 가로질러 쥘 수 있음 → 높이 차 허용을 ROLL_DZ_MAX 까지
     dz_max = ROLL_DZ_MAX if anchored and obj.get('name') == 'plastic' else None
+    # 12/13 142949: 비스듬히 누운 음료팩(19.1cm 손목 0)이 '수직 안 됨 + 앞뒤로 닫으면 기울일 수 없음' → 5라운드 건너뜀.
+    #   팩은 높이 약 4cm 상자라 앞뒤 손가락 높이 차 2cm 여도 옆면을 쥠 → 긴 종이(팩)도 ROLL_DZ_MAX 까지 허용
+    if long_obj and obj.get('name') == 'paper':
+        dz_max = ROLL_DZ_MAX
     dp = plan_descent(r, wrist, gap, dz_max)
     long_cm = long_px / px_per_cm(r)
     grip_deg = grip_dir                                           # 손가락이 닫히는 화면 방향
@@ -993,7 +1002,23 @@ def clamp_base(b):
     return int(max(BASE_RANGE[0], min(BASE_RANGE[1], round(b))))
 
 
-def find_and_center(robot, ep, bases, try_no, keep=None, rank=None, why=None):
+EARLY_CX_PX = 200             # 바로 잡으러 가는 물체: 화면 끝에 안 걸치거나, 중심이 화면 가운데에서 이만큼 안
+
+
+def scan_order(start):
+    """12/13 사용자: 한 바퀴 다 돌지 말고 첫 화면에 물체가 있으면 바로 잡음, 없으면 한 칸·두 칸 옆으로.
+    start 에 가장 가까운 둘러보기 각도부터 좌우로 번갈아 넓혀 감."""
+    s = min(SCAN_BASES, key=lambda b: abs(b - start))
+    i = SCAN_BASES.index(s)
+    out = [s]
+    for d in range(1, len(SCAN_BASES)):
+        for j in (i + d, i - d):
+            if 0 <= j < len(SCAN_BASES):
+                out.append(SCAN_BASES[j])
+    return out
+
+
+def find_and_center(robot, ep, bases, try_no, keep=None, rank=None, why=None, early=False):
     """둘러보며 가장 가까운 물체를 찾고 화면 가운데로 맞춤 → (base, 물체, 사진).
     keep(물체, 1번 각도) → False면 그 물체는 무시 (run_wrist_task: 이미 수거 위치에 놓은 물체).
     rank(물체, 1번 각도) → 숫자, 작을수록 먼저 (run_wrist_task: 처음 보는 물체 0, 포기했던 물체는 실패 횟수). 같으면 가까운 물체.
@@ -1001,10 +1026,22 @@ def find_and_center(robot, ep, bases, try_no, keep=None, rank=None, why=None):
     def objects_at(img, b, near_y=NEAR_Y):
         return [o for o in find_objects(img, near_y) if keep is None or keep(o, b)]
     shots = []
+    early = early and not hasattr(DETECTOR, 'prefill')   # Claude 인식은 사진을 한 번에 물어보므로 다 찍음
     for i, b in enumerate(bases):
         img = robot.look(b, 1000 if i == 0 else None)
         ep.save(f'try{try_no}_scan_b{b:03d}.jpg', img)
         shots.append((b, img))
+        if early:
+            # 처음 보는 물체가 화면 끝에 걸치지 않고 보이면 더 돌지 않음 (끝에 걸친 것만 보이면 옆 칸에서 온전히 보일 수 있어 계속)
+            # 12/13 142949: 큰 음료팩은 어느 화면에서나 좌우 끝에 걸쳐 7칸을 다 돎 → 중심이 화면 가운데 근처면 끝에 걸쳐도 됨
+            fresh = [o for o in objects_at(img, b) if (rank is None or rank(o, b) == 0)
+                     and (not at_edge(o) or abs(o['cx'] - FRAME_W / 2) <= EARLY_CX_PX)]
+            if fresh:
+                if i == 0:
+                    print(f'  첫 화면(1번 {b})에 물체 있음 → 바로 잡으러 감')
+                else:
+                    print(f'  {i + 1}번째 화면(1번 {b})에서 물체 찾음 → 더 돌지 않음')
+                break
     if hasattr(DETECTOR, 'prefill'):                 # Claude 인식: 둘러본 사진을 한 번에 물어봄
         DETECTOR.prefill([s[1] for s in shots], [f'1번 {b}' for b, _ in shots])
     def skipped_at(img, b):                          # keep 이 뺀 물체와 이유 (출력용)
@@ -1148,8 +1185,14 @@ def check_held(robot, res, ep, try_no):
     if isinstance(DETECTOR, YoloDetector):
         d = stay_px(a, b)
         ok = d is not None and d <= STAY_PX
+        # 12/13 142949 4라운드: 비닐을 쥐었는데(사용자 확인) 확인 사진 두 장에 아무것도 안 보여 '빈손' → 놓음.
+        #   쥔 비닐은 카메라 아래로 늘어져 안 보일 수 있음. 놓쳤다면 판 위에 남아 보이고 돌린 만큼 움직임(d 큼).
+        #   → 비닐·종이는 아무것도 안 보이면 쥔 것으로 봄 (틀려도 빈 그리퍼로 통까지 다녀오는 5초 손해)
+        soft_none = d is None and res.get('cls') in ('vinyl', 'paper')
+        ok = ok or soft_none
         why = head + ('제자리에 남은 물체 없음' if d is None else f'물체 상자가 {d}px 움직임') + \
-            (' = 얇은 물체를 쥐고 있음' if ok else ' = 빈손')
+            (' → 비닐·종이는 아무것도 안 보이면 쥔 것으로 봄' if soft_none else
+             ' = 얇은 물체를 쥐고 있음' if ok else ' = 빈손')
         return ok, why, dict(chk, by='photo', stay_px=d)
     iou = hold_iou(a, b)
     ok = iou >= HOLD_IOU

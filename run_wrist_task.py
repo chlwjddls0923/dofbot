@@ -202,12 +202,13 @@ def run(args):
         s = spots.find(o.get('name'), obj_xy(o, base, table))
         return s['n'] if s is not None and s['n'] >= MAX_TRY else 0
 
+    scan_start = 90                                       # 12/13: 첫 화면(가운데)부터, 없으면 한 칸씩 옆으로
     try:
         for k in range(1, args.max_rounds + 1):
             now['k'] = k
             t0 = time.time()
             print(f'[{k}] 둘러보기 (옮긴 물체 {moved}개)')
-            found = find_and_center(robot, log, SCAN_BASES, k, keep, rank, why_not)
+            found = find_and_center(robot, log, ag.scan_order(scan_start), k, keep, rank, why_not, early=True)
             if found is None:
                 empty += 1
                 if empty >= 2:
@@ -217,6 +218,7 @@ def run(args):
                 continue
             empty = 0
             base, obj, img = found
+            scan_start = base                             # 다음 라운드는 이 근처부터 봄 (물체가 모여 있는 쪽)
             if obj.get('lost'):                           # 가운데로 맞추다 놓침 → 이 물체는 한 번 실패로 적고 다음 물체로
                 n = spots.fail(obj.get('name'), obj_xy(obj, base, table), 1)['n']
                 print(f'  이 물체 실패 {n}번 → 다른 물체부터')
@@ -335,6 +337,7 @@ def run(args):
                 plan = replan[0]
                 rec['plan2'] = plan
             robot.cur = res['lifted']
+            res['cls'] = cls                              # check_held: 비닐·종이는 확인 사진에 안 보이면 쥔 것으로
             t_grasp = time.time()
             ok, why, chk = check_held(robot, res, log, k)
             t_check = time.time()
