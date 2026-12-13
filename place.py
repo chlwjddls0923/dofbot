@@ -28,7 +28,7 @@ import os
 import time
 
 from arm_ik import ik
-from grasp import HOVER_Z, MIN_Z, Unreachable, hover_z, move
+from grasp import HOVER_Z, MIN_Z, SETTLE_S, Unreachable, hover_z, move
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BINS_FILE = os.path.join(HERE, 'bins.json')
@@ -40,7 +40,7 @@ DEFAULT_BINS = {
 }
 DROP_ABOVE = 2.0       # 잡은 높이보다 이만큼 위에서 놓음 (cm)
 DROP_OPEN = 60         # 놓을 때 그리퍼 각도 (수거 위치엔 옆 물체가 없으니 넉넉히, 10이 최대)
-BASE_MS_PER_DEG = 12   # 1번을 돌릴 때 1도당 시간 (ms)
+BASE_MS_PER_DEG = 8    # 1번을 돌릴 때 1도당 시간 (ms). 12/11 12 → 8 (속도 올림)
 
 
 def load_bins():
@@ -65,10 +65,10 @@ def plan_place(res, b):
     """놓기 계획과 예상 시간(초)."""
     zb = b['drop_z'] if 'drop_z' in b else drop_z(b['r'], res['grip_z'])   # 실측 놓는 높이가 있으면 그것
     carry = hover_z(b['r'])
-    turn_ms = max(800, int(abs(b['base'] - res['base']) * BASE_MS_PER_DEG))
-    steps = [turn_ms, 1200, 800, 600, 800]
+    turn_ms = max(600, int(abs(b['base'] - res['base']) * BASE_MS_PER_DEG))
+    steps = [turn_ms, 800, 500, 400, 500]
     return {'drop_z': zb, 'carry_z': carry, 'turn_ms': turn_ms,
-            'seconds': round(sum(s / 1000 + 0.35 for s in steps), 1)}
+            'seconds': round(sum(s / 1000 + SETTLE_S for s in steps), 1)}
 
 
 def place(arm, res, cls, bins, log=print):
@@ -80,11 +80,11 @@ def place(arm, res, cls, bins, log=print):
     w, c = res['wrist'], res['close']
     log(f"{cls} → {b.get('color', '')} 수거 위치 (1번 {b['base']}, {b['r']}cm), 놓는 높이 {p['drop_z']}cm")
     move(arm, b['base'], res['r'], hover_z(res['r']), w, c, p['turn_ms'])     # 들어올린 채 방향만 돌림
-    move(arm, b['base'], b['r'], p['carry_z'], w, c, 1200)                    # 수거 위치 위로
-    move(arm, b['base'], b['r'], p['drop_z'], w, c, 800)                      # 내리기
-    cmd, _ = move(arm, b['base'], b['r'], p['drop_z'], w, DROP_OPEN, 600)     # 놓기
+    move(arm, b['base'], b['r'], p['carry_z'], w, c, 800)                     # 수거 위치 위로
+    move(arm, b['base'], b['r'], p['drop_z'], w, c, 500)                      # 내리기
+    cmd, _ = move(arm, b['base'], b['r'], p['drop_z'], w, DROP_OPEN, 400)     # 놓기
     log('그리퍼 열어 놓음')
-    cmd, _ = move(arm, b['base'], b['r'], p['carry_z'], w, DROP_OPEN, 800)    # 위로 빠짐
+    cmd, _ = move(arm, b['base'], b['r'], p['carry_z'], w, DROP_OPEN, 500)    # 위로 빠짐
     return cmd
 
 

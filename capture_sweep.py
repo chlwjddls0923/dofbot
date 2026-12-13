@@ -1,8 +1,16 @@
 #!/usr/bin/env python3
 """
-DofBot 자동 촬영 스크립트
+DofBot 자동 녹화 스크립트 (팔이 자세들을 도는 동안 영상으로 저장)
 
-  p : 저장된 자세들을 돌며 자동 촬영 (저장된 자세가 없으면 기본 자세 사용, 도중에 s를 누르면 멈춤)
+  p : 저장된 자세들을 돌며 영상 녹화 (저장된 자세가 없으면 기본 자세 사용, 도중에 s를 누르면 멈춤)
+      p 한 번 = 영상 1개 (dataset/session_.../videos/번호_클래스_sceneN.mp4 + 같은 이름 .csv)
+  c : 저장된 자세들을 돌며 사진만 촬영 (자세마다 멈춘 뒤 1장씩, 기본 14장. 도중에 s를 누르면 멈춤)
+      dataset/session_.../images/000001.jpg + labels.csv (예전 사진 수집과 같은 형식)
+  k : 지금 자세에서 사진 1장
+  직접 조작 (물체가 화면에 들어오게 맞춘 뒤 k로 찍기):
+      j / l : 왼쪽 / 오른쪽으로 돌기 (1번 바닥 관절, 카메라 기준)
+      u / m : 멀리 보기 / 가까이 보기 (기본 자세 2개 사이 전환, 좌우 각도는 유지)
+      [ / ] : 한 번에 도는 각도 줄이기 / 늘이기 (5, 10, 20도)
   1/2/3 : 클래스 선택 (종이/비닐/플라스틱), 4 : mixed (여러 물체), 0 : background (빈 책상)
   n : 다음 장면 번호 (물체를 바꾸거나 옮긴 뒤 누르기)
   f : 토크 켜기/끄기 (끄면 손으로 팔을 움직일 수 있음. 팔이 떨어지지 않게 잡고 누를 것)
@@ -43,10 +51,12 @@ CAM_INDEX = '/dev/v4l/by-id/usb-Sonix_Technology_Co.__Ltd._USB_2.0_Camera-video-
 I2C_BUS = 1                # DofBot 보드(0x15)가 연결된 버스 (Arm_Lib 기본값 7은 Jetson용)
 ARM_LIB_DIR = '/home/pi/colcon_ws/src/Arm_Lib'
 FRAME_W, FRAME_H = 640, 480
-JPEG_Q = 95
+VIDEO_FPS = 30             # 저장 영상 fps (카메라가 더 느리면 프레임을 복제해 실제 시간 길이를 맞춤)
+VIDEO_FOURCC = 'mp4v'      # .mp4 (이 파이의 OpenCV에서 avc1/H.264 인코더는 안 됨)
+JPEG_Q = 95                # 사진(c, k) 저장 품질
 MOVE_MS = 900              # 자세 사이 이동 시간 (ms)
-FIRST_MOVE_MS = 1500       # 촬영 시작 시 첫 자세로 갈 때는 천천히
-SETTLE_S = 0.4             # 도착 후 흔들림이 멈출 때까지 대기 (s)
+FIRST_MOVE_MS = 1500       # 녹화 시작 시 첫 자세로 갈 때는 천천히
+SETTLE_S = 0.4             # 도착 후 머무는 시간 (s)
 GRIP_OPEN = 90             # 촬영 중 그리퍼(6번) 각도
 HOME = [90, 90, 90, 90, 90, GRIP_OPEN]
 
@@ -140,6 +150,7 @@ class Camera:
             self.cap = cv2.VideoCapture(CAM_INDEX, cv2.CAP_V4L2)
             self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, FRAME_W)
             self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, FRAME_H)
+            self.cap.set(cv2.CAP_PROP_FPS, VIDEO_FPS)
             self.cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
             if not self.cap.isOpened():
                 sys.exit(f'카메라 {CAM_INDEX}번을 열 수 없음. ls /dev/video* 로 번호 확인')
@@ -176,7 +187,11 @@ img{max-width:100%;height:auto;margin-top:8px}button{font-size:16px;margin:4px;p
 <button onclick="k('1')">1 종이</button><button onclick="k('2')">2 비닐</button>
 <button onclick="k('3')">3 플라스틱</button><button onclick="k('4')">4 mixed</button>
 <button onclick="k('0')">0 빈 책상</button><br>
-<button onclick="k('p')">p 촬영 시작</button><button onclick="k('s')">s 중지</button>
+<button onclick="k('p')">p 녹화 시작</button><button onclick="k('c')">c 사진 촬영</button>
+<button onclick="k('k')">k 사진 1장</button><button onclick="k('s')">s 중지</button><br>
+<button onclick="k('j')">◀ j 왼쪽</button><button onclick="k('l')">l 오른쪽 ▶</button>
+<button onclick="k('u')">u 멀리</button><button onclick="k('m')">m 가까이</button>
+<button onclick="k('[')">[ 각도-</button><button onclick="k(']')">] 각도+</button><br>
 <button onclick="k('n')">n 다음 장면</button><button onclick="k('t')">t 자세 저장</button>
 <button onclick="k('x')">x 자세 삭제</button><button onclick="k('f')">f 토크</button>
 <button onclick="k('h')">h 홈</button><button onclick="if(confirm('종료할까요?'))k('q')">q 종료</button>
@@ -299,27 +314,100 @@ class Keys:
 
 
 class Recorder:
-    COLS = (['frame_id', 'file', 'timestamp', 'scene_id', 'class', 'pose_idx']
-            + [f'cmd_m{i}' for i in range(1, 7)] + [f'real_m{i}' for i in range(1, 7)])
+    """녹화(p) 한 번 = 영상 1개(.mp4) + 프레임별 기록(.csv). 세션 폴더의 videos.csv에 영상 목록.
+
+    프레임 csv의 phase: move(이동 중) / settle(도착 후 대기) / arrived(대기 끝, 실제 각도 읽은 프레임 = 예전 사진 1장)
+    cmd_m* 는 그 구간의 목표 각도, real_m* 는 arrived 프레임에만 채움.
+    """
+    VCOLS = ['video', 'frames_csv', 'start_time', 'scene_id', 'class', 'steps', 'frames', 'seconds', 'stopped']
+    FCOLS = (['frame', 'timestamp', 'step', 'pose_idx', 'phase']
+             + [f'cmd_m{i}' for i in range(1, 7)] + [f'real_m{i}' for i in range(1, 7)])
 
     def __init__(self, root):
         self.dir = os.path.join(root, datetime.now().strftime('session_%Y%m%d_%H%M%S'))
-        os.makedirs(os.path.join(self.dir, 'images'), exist_ok=True)
-        self.f = open(os.path.join(self.dir, 'labels.csv'), 'w', newline='')
+        os.makedirs(os.path.join(self.dir, 'videos'), exist_ok=True)
+        self.f = open(os.path.join(self.dir, 'videos.csv'), 'w', newline='')
         self.w = csv.writer(self.f)
-        self.w.writerow(self.COLS)
-        self.count = 0
+        self.w.writerow(self.VCOLS)
+        self.count = 0          # 저장한 영상 수
+        self.photos = 0         # 저장한 사진 수
+        self.vw = None
 
-    def save(self, frame, scene_id, cls, pose_idx, cmd, real):
+    def start(self, scene_id, cls):
         self.count += 1
-        name = f'{self.count:06d}.jpg'
-        cv2.imwrite(os.path.join(self.dir, 'images', name), frame, [cv2.IMWRITE_JPEG_QUALITY, JPEG_Q])
-        self.w.writerow([self.count, f'images/{name}', f'{time.time():.3f}', scene_id, cls, pose_idx]
-                        + cmd + ['' if v is None else v for v in real])
+        self.name = f'{self.count:03d}_{cls}_scene{scene_id}'
+        self.meta = (scene_id, cls)
+        path = os.path.join(self.dir, 'videos', self.name + '.mp4')
+        self.vw = cv2.VideoWriter(path, cv2.VideoWriter_fourcc(*VIDEO_FOURCC), VIDEO_FPS, (FRAME_W, FRAME_H))
+        if not self.vw.isOpened():
+            self.vw = None
+            raise RuntimeError(f'영상 파일을 만들 수 없음: {path}')
+        self.ff = open(os.path.join(self.dir, 'videos', self.name + '.csv'), 'w', newline='')
+        self.fw = csv.writer(self.ff)
+        self.fw.writerow(self.FCOLS)
+        self.n = 0
+        self.steps = 0
+        self.t0 = self.next_t = time.time()
+        return path
+
+    def write(self, frame, step, pose_idx, phase, cmd, real=None):
+        """VIDEO_FPS 시간 칸에 맞춰 씀: 칸보다 빨리 온 프레임은 버리고, 늦으면 복제 → 영상 길이 = 실제 시간."""
+        if self.vw is None or frame is None:
+            return
+        now = time.time()
+        if now < self.next_t and real is None:     # arrived 프레임은 항상 남김
+            return
+        if frame.shape[:2] != (FRAME_H, FRAME_W):
+            frame = cv2.resize(frame, (FRAME_W, FRAME_H))
+        real_cols = [''] * 6 if real is None else ['' if v is None else v for v in real]
+        while True:
+            self.vw.write(frame)
+            self.fw.writerow([self.n, f'{now:.3f}', step, pose_idx, phase] + list(cmd) + real_cols)
+            self.n += 1
+            self.next_t += 1 / VIDEO_FPS
+            if self.next_t > now:
+                break
+
+    def stop(self, stopped=False):
+        if self.vw is None:
+            return None
+        self.vw.release()
+        self.vw = None
+        self.ff.close()
+        secs = self.n / VIDEO_FPS
+        scene_id, cls = self.meta
+        self.w.writerow([f'videos/{self.name}.mp4', f'videos/{self.name}.csv', f'{self.t0:.3f}',
+                         scene_id, cls, self.steps, self.n, f'{secs:.1f}', int(stopped)])
         self.f.flush()
+        return self.n, secs
+
+    PCOLS = (['frame_id', 'file', 'timestamp', 'scene_id', 'class', 'pose_idx']
+             + [f'cmd_m{i}' for i in range(1, 7)] + [f'real_m{i}' for i in range(1, 7)])
+
+    def photo(self, frame, scene_id, cls, pose_idx, cmd, real):
+        """사진 1장 저장: images/000001.jpg + labels.csv 한 줄. 폴더·파일은 첫 사진 때 만듦."""
+        if frame is None:
+            return None
+        if self.photos == 0:
+            os.makedirs(os.path.join(self.dir, 'images'), exist_ok=True)
+            new = not os.path.exists(os.path.join(self.dir, 'labels.csv'))
+            self.pf = open(os.path.join(self.dir, 'labels.csv'), 'a', newline='')
+            self.pw = csv.writer(self.pf)
+            if new:
+                self.pw.writerow(self.PCOLS)
+        self.photos += 1
+        name = f'images/{self.photos:06d}.jpg'
+        cv2.imwrite(os.path.join(self.dir, name), frame, [cv2.IMWRITE_JPEG_QUALITY, JPEG_Q])
+        real = ['' if v is None else v for v in (real or [None] * 6)]
+        self.pw.writerow([self.photos, name, f'{time.time():.3f}', scene_id, cls, pose_idx] + list(cmd) + real)
+        self.pf.flush()
+        return name
 
     def close(self):
+        self.stop(stopped=True)
         self.f.close()
+        if self.photos:
+            self.pf.close()
 
 
 def load_poses():
@@ -353,7 +441,8 @@ def overlay(frame, st, rec, msg=''):
     if frame is None:
         return None
     v = frame.copy()
-    lines = [f'class={st["cls"]}  scene={st["scene"]}  poses={len(st["poses"])}  saved={rec.count}',
+    lines = [f'class={st["cls"]}  scene={st["scene"]}  poses={len(st["poses"])}  '
+             f'videos={rec.count}  photos={rec.photos}',
              f'torque={"ON" if st["torque"] else "OFF"}  {msg}']
     for i, t in enumerate(lines):
         cv2.putText(v, t, (10, 25 + 25 * i), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 0), 2)
@@ -363,29 +452,89 @@ def overlay(frame, st, rec, msg=''):
 def sweep(arm, cam, keys, rec, st):
     poses = st['poses'] or DEFAULT_POSES
     if not st['poses']:
+        print(f'저장된 자세가 없어 기본 자세 {len(DEFAULT_POSES)}개로 녹화 (t로 저장하면 그 자세를 사용)')
+    plan = build_plan(poses)
+    if not st['torque']:
+        arm.set_torque(True)
+        st['torque'] = True
+    path = rec.start(st['scene'], st['cls'])
+    print(f'녹화 시작: 자세 {len(plan)}곳, class={st["cls"]}, scene={st["scene"]} (s: 중지) → {path}')
+    stopped = True
+    try:
+        for k, (pi, q) in enumerate(plan):
+            ms = FIRST_MOVE_MS if k == 0 else MOVE_MS
+            cmd = arm.write6(q, ms)
+            t_move = time.time() + ms / 1000
+            t_end = t_move + SETTLE_S
+            while time.time() < t_end:             # 이동·대기 중 계속 녹화, 화면 갱신, 중지 키 확인
+                frame = cam.read()                 # 실제 카메라는 다음 프레임까지 기다리므로 따로 sleep 안 함
+                rec.write(frame, k, pi, 'move' if time.time() < t_move else 'settle', cmd)
+                key = keys.get(overlay(frame, st, rec, f'REC {k + 1}/{len(plan)}'))
+                if key in ('s', 'q'):
+                    print(f'중지: 자세 {k}/{len(plan)}곳까지 녹화')
+                    return
+                if cam.dry:
+                    time.sleep(1 / VIDEO_FPS)
+            rec.write(cam.read(), k, pi, 'arrived', cmd, arm.read6())
+            rec.steps = k + 1
+        stopped = False
+    finally:
+        res = rec.stop(stopped)
+        if res:
+            print(f'{"중지됨" if stopped else "완료"}: {res[0]}프레임, {res[1]:.1f}초 → {path}')
+
+
+def photo_sweep(arm, cam, keys, rec, st):
+    """p와 같은 자세들을 돌되, 자세마다 멈춘 뒤 사진 1장만 저장."""
+    poses = st['poses'] or DEFAULT_POSES
+    if not st['poses']:
         print(f'저장된 자세가 없어 기본 자세 {len(DEFAULT_POSES)}개로 촬영 (t로 저장하면 그 자세를 사용)')
     plan = build_plan(poses)
     if not st['torque']:
         arm.set_torque(True)
         st['torque'] = True
-    print(f'촬영 시작: {len(plan)}장, class={st["cls"]}, scene={st["scene"]} (s: 중지)')
-    t0 = time.time()
+    n0 = rec.photos
+    print(f'사진 촬영 시작: 자세 {len(plan)}곳, class={st["cls"]}, scene={st["scene"]} (s: 중지)')
     for k, (pi, q) in enumerate(plan):
         ms = FIRST_MOVE_MS if k == 0 else MOVE_MS
         cmd = arm.write6(q, ms)
         t_end = time.time() + ms / 1000 + SETTLE_S
-        while time.time() < t_end:                 # 기다리는 동안에도 화면 갱신, 중지 키 확인
-            key = keys.get(overlay(cam.read(), st, rec, f'{k + 1}/{len(plan)}'))
+        while time.time() < t_end:                 # 이동·대기 중 화면 갱신, 중지 키 확인
+            key = keys.get(overlay(cam.read(), st, rec, f'PHOTO {k + 1}/{len(plan)}'))
             if key in ('s', 'q'):
-                print(f'중지: {k}/{len(plan)}장 저장')
+                print(f'중지: 사진 {rec.photos - n0}장 저장')
                 return
-            time.sleep(0.03)
-        frame = cam.fresh()
-        if frame is None:
-            print('프레임 읽기 실패, 건너뜀')
-            continue
-        rec.save(frame, st['scene'], st['cls'], pi, cmd, arm.read6())
-    print(f'완료: {len(plan)}장, {time.time() - t0:.0f}초 → {rec.dir}')
+            if cam.dry:
+                time.sleep(1 / VIDEO_FPS)
+        rec.photo(cam.fresh(), st['scene'], st['cls'], pi, cmd, arm.read6())
+    print(f'완료: 사진 {rec.photos - n0}장 → {os.path.join(rec.dir, "images")}')
+
+
+JOG_STEPS = [5, 10, 20]
+
+
+def jog(arm, st, dbase=0, pose_i=None):
+    """직접 조작: 바닥(1번)만 좌우로 돌리거나, 기본 자세(멀리/가까이)로 바꿈."""
+    if st['cur'] is None:                          # 녹화·홈·토크 조작 뒤에는 실제 각도에서 시작
+        real = arm.read6()
+        if real[0] is None:
+            print('바닥 각도 읽기 실패, 다시 눌러 주세요:', real)
+            return
+        # 0도 근처 관절(팔꿈치 등)은 읽기가 자주 실패함 → 못 읽은 관절은 기본 자세 값으로 채움
+        base = DEFAULT_POSES[st['pose_i']]
+        st['cur'] = [base[j] if v is None else v for j, v in enumerate(real)]
+    cur = list(st['cur'])
+    if pose_i is not None:
+        st['pose_i'] = pose_i
+        cur = list(DEFAULT_POSES[pose_i][:5]) + [GRIP_OPEN]
+        cur[0] = st['cur'][0]
+    cur[0] += dbase
+    if not st['torque']:
+        arm.set_torque(True)
+        st['torque'] = True
+    deg = max(abs(a - b) for a, b in zip(cur, st['cur']))
+    st['cur'] = arm.write6(cur, max(400, int(deg * 15)))
+    print(f'바닥 {st["cur"][0]}도, {"멀리" if st["pose_i"] == 0 else "가까이"} 보기')
 
 
 def main():
@@ -415,7 +564,8 @@ def main():
             print(f'웹 미리보기를 켤 수 없음 (포트 {args.port}): {e}')
     keys = Keys(gui, web)
     rec = Recorder(args.out)
-    st = {'cls': 'background', 'scene': 1, 'poses': load_poses(), 'torque': True}
+    st = {'cls': 'background', 'scene': 1, 'poses': load_poses(), 'torque': True,
+          'cur': None, 'pose_i': 0, 'step_i': 1}      # cur: 직접 조작 때 마지막 명령 각도
     print(__doc__)
     print(f'저장 위치: {rec.dir} / 저장된 자세 {len(st["poses"])}개')
 
@@ -437,6 +587,7 @@ def main():
             elif key == 'f':
                 st['torque'] = not st['torque']
                 arm.set_torque(st['torque'])
+                st['cur'] = None
                 print('토크', 'ON' if st['torque'] else 'OFF (팔을 손으로 잡고 있을 것)')
             elif key == 't':
                 a = arm.read6()
@@ -454,9 +605,28 @@ def main():
                     arm.set_torque(True)
                     st['torque'] = True
                 arm.write6(HOME, FIRST_MOVE_MS)
+                st['cur'] = None
                 print('홈으로 이동')
             elif key == 'p':
                 sweep(arm, cam, keys, rec, st)
+                st['cur'] = None
+            elif key == 'c':
+                photo_sweep(arm, cam, keys, rec, st)
+                st['cur'] = None
+            elif key == 'k':
+                real = arm.read6()
+                cmd = st['cur'] or real
+                pi = st['pose_i'] if st['cur'] else -1
+                name = rec.photo(cam.fresh(), st['scene'], st['cls'], pi, cmd, real)
+                print(f'사진 저장: {name}' if name else '사진 저장 실패 (카메라 프레임 없음)')
+            elif key in ('j', 'l'):
+                step = JOG_STEPS[st['step_i']]
+                jog(arm, st, dbase=step if key == 'j' else -step)
+            elif key in ('u', 'm'):
+                jog(arm, st, pose_i=0 if key == 'u' else 1)
+            elif key in ('[', ']'):
+                st['step_i'] = max(0, min(len(JOG_STEPS) - 1, st['step_i'] + (1 if key == ']' else -1)))
+                print(f'한 번에 {JOG_STEPS[st["step_i"]]}도씩 돌기')
     except KeyboardInterrupt:
         print('Ctrl+C로 종료')
     except Exception:
@@ -467,7 +637,7 @@ def main():
         keys.close()
         cam.release()
         rec.close()
-        print(f'종료. 총 {rec.count}장 → {rec.dir}')
+        print(f'종료. 영상 {rec.count}개, 사진 {rec.photos}장 → {rec.dir}')
 
 
 if __name__ == '__main__':

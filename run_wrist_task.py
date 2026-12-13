@@ -3,19 +3,24 @@
 시험 과제 전체, 손목 카메라만 (상단 카메라 안 씀, 12/07 결정)
   둘러보기(YOLO) → 가장 가까운 물체 → 잡기 → 잡혔는지 확인 → 종류별 수거 위치(bins.json)에 놓기 → 반복
 
-  python3 run_wrist_task.py --model train/ncnn_wrist_v4/480x640_ncnn_model             # 물체를 전부 치움
-  python3 run_wrist_task.py --model ... --plan-only     # 처음 시험: 찾고 계획만 출력, 팔은 둘러보기만
-  python3 run_wrist_task.py --model ... --once          # 하나만 옮기고 끝
-  python3 run_wrist_task.py --model ... --force-cls paper   # 구겨진 종이는 그리퍼보다 넓게 재져도 눌러 잡기 시도
+  PY=~/choi/.venv-yolo11/bin/python
+  $PY run_wrist_task.py                     # 물체를 전부 치움 (모델: models/ncnn_wrist_seg_v5d_c3, 아래 DEFAULT_MODEL)
+  $PY run_wrist_task.py --plan-only         # 처음 시험: 찾고 계획만 출력, 팔은 둘러보기만
+  $PY run_wrist_task.py --once              # 하나만 옮기고 끝
+  $PY run_wrist_task.py --force-cls paper   # 구겨진 종이는 그리퍼보다 넓게 재져도 눌러 잡기 시도
+  $PY run_wrist_task.py --model ~/choi/models/best.pt   # 다른 모델로 (예전 검출 모델)
 
 물체 하나마다 (auto_grasp.py 함수를 그대로 씀):
   1) 관찰 자세 [1번, 120, 0, 1]에서 1번 45~135도를 돌며 YOLO로 물체 찾기 (find_and_center)
      - 수거 위치 색종이 위(± BIN_MARGIN_CM)에 있는 물체 = 이미 놓은 물체 → 무시
-     - 같은 자리에서 MAX_TRY 번 실패했거나 잡을 수 없다고 나온 물체 → 무시
+     - 같은 자리에서 MAX_TRY 번 실패한 물체 → 뒤로 미룸. 다른 물체가 없으면 다시 시도 (옆 물체 기준은 무시)
+       (12/12 사용자: "물체가 보이면 계속 시도")
+     - 팔이 안 닿거나 두 손가락 높이 차가 허용치(grasp.TILT_DZ_MAX)를 넘는 물체 → 다시 시도하지 않음 (12/12 사용자 결정)
   2) 가장 가까운 물체를 화면 가운데로 → 잡기 계획 (YOLO 상자 안 윤곽으로 손목 각도·폭, choose_plan)
-  3) grasp → check_held (그리퍼 덜 닫힘 또는 팔을 돌려도 제자리)
+  3) grasp → check_held (들어올린 뒤에도 그리퍼가 덜 닫혀 있으면 잡힘. 끝까지 닫혔으면 팔을 돌려 사진으로 확인)
+     - 전체가 보이는 긴 물체는 높이를 가정해 거리를 계산하고, 내려가다 닿은 높이가 더 높으면 그 높이로 다시 계산 (recheck)
   4) 잡혔으면 YOLO 종류의 수거 위치에 놓기 (place.py). 못 잡았으면 그리퍼 열고 다시 둘러보기
-  두 번 연속 둘러봐도 잡을 물체가 없으면 끝. 단계별 시간을 출력하고 물체 하나가 TIME_LIMIT 를 넘으면 경고.
+  두 번 연속 둘러봐도 물체가 하나도 없으면 끝 (안전장치: --max-rounds). 단계별 시간을 출력하고 물체 하나가 TIME_LIMIT 를 넘으면 경고.
 결과: results/wrist_task/run_날짜시간/ (둘러본 사진, 목표 표시 사진, 확인 사진, result.json)
       results/wrist_task_log.jsonl (실행마다 한 줄)
 """
@@ -27,16 +32,32 @@ import time
 from datetime import datetime
 
 import auto_grasp as ag
-from auto_grasp import (FRAME_W, MAX_ATTEMPTS, PX_PER_DEG, SCAN_BASES, TABLE_Z, Episode, Robot, YoloDetector,
+from auto_grasp import (FRAME_W, ClaudeDetector, MAX_ATTEMPTS, PX_PER_DEG, SCAN_BASES, TABLE_Z, Episode, Robot, YoloDetector,
                         check_held, choose_plan, describe, draw_plan, find_and_center, find_objects, load_table,
-                        plan_grasp, y_to_r)
+                        merge_far_view, needs_far_view, plan_grasp, y_to_r)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MAX_TRY = MAX_ATTEMPTS        # 같은 자리 물체를 이만큼 실패하면 포기
 SAME_SPOT_CM = 3.0            # 손목 카메라 거리 추정 오차를 생각해 상단 카메라(2cm)보다 넉넉히
 BIN_MARGIN_CM = 2.0           # 색종이 가장자리 밖으로 이만큼까지도 '이미 놓은 물체'
-MAX_ROUNDS = 20               # 무한 반복 방지 (물체 6개 x 실패 포함)
+MAX_ROUNDS = 30               # 무한 반복 방지 (물체가 보이면 계속 시도하므로 못 잡는 물체가 남으면 여기서 멈춤)
 TIME_LIMIT = 60.0
+EDGE_KEEP_PX = 80             # 가운데에서 이만큼 안의 물체는 끝에 걸쳐도 유지 (가운데로 맞춘 큰 물체)
+NEVER_RECHECK_ROUNDS = 5      # '못 잡는 자리·방향'으로 건너뛴 물체는 이만큼 라운드가 지나면 다시 계획해 봄 (그사이 밀리거나 돌아갔을 수 있음)
+SHADOW_DEG = 25               # 화면 끝에 걸친 조각이, 잘린 쪽으로 이 각도 안에 있는 '못 잡는 물체'의 일부라고 봄
+                              # (12/12: 건너뛴 병의 끝 조각이 옆 사진에 걸쳐 보여 5라운드를 쫓음)
+RECHECK_DH, RECHECK_DR = 1.5, 1.0   # 닿은 높이가 계획 높이보다 이만큼(cm) 높고, 다시 계산한 거리가 이만큼(cm) 다르면 자리를 옮김
+# 기본 모델: 12/12 재학습 YOLO11n-seg (dataset_seg_v5d, paper/vinyl/plastic). 12/11 사진 30/30 찾고 종류 30/30
+DEFAULT_MODEL = os.path.join(HERE, 'models', 'ncnn_wrist_seg_v5d_c3')
+
+
+def default_model():
+    """파이에 ncnn 이 깔려 있으면 빠른 NCNN 폴더, 없으면 best.pt (pip install ncnn 하면 자동으로 NCNN)."""
+    try:
+        import ncnn  # noqa: F401
+        return os.path.join(DEFAULT_MODEL, '480x640_ncnn_model')
+    except ImportError:
+        return os.path.join(DEFAULT_MODEL, 'best.pt')
 
 
 class TaskLog(Episode):
@@ -58,7 +79,7 @@ class TaskLog(Episode):
 def obj_xy(o, base, table):
     """손목 사진 속 물체 → 로봇 좌표 XY (cm, 납작한 물체 기준 대략값). 1번 90 = 정면 = +y."""
     b = base - (o['cx'] - FRAME_W / 2) / PX_PER_DEG
-    r = y_to_r(o['cy'], table)
+    r = y_to_r(o['bottom'], table)   # 판에 닿는 아래 끝 (중심 cy는 키 큰 물체가 멀리 보여, 12/11 18cm 종이를 26.5cm=빨강 칸으로 봄)
     return r * math.cos(math.radians(b)), r * math.sin(math.radians(b))
 
 
@@ -83,6 +104,13 @@ class Spots:
         near = [s for s in self.items if s['cls'] == cls and math.dist(s['xy'], xy) < SAME_SPOT_CM]
         return min(near, key=lambda s: math.dist(s['xy'], xy)) if near else None
 
+    def clear(self, cls, xy):
+        """옮긴 물체의 기록을 지움 (같은 자리에 다른 물체가 오면 잰 높이·실패 횟수가 잘못 이어짐.
+        12/12: 3번에서 잰 팩 높이 4cm 가 17·18번 종이 뭉치에 쓰임)."""
+        s = self.find(cls, xy)
+        if s is not None:
+            self.items.remove(s)
+
     def fail(self, cls, xy, n=1, h_hint=None):
         s = self.find(cls, xy)
         if s is None:
@@ -98,7 +126,13 @@ class Spots:
 def run(args):
     from grasp import Unreachable, grasp
     from place import load_bins, place
-    ag.DETECTOR = YoloDetector(args.model, args.conf)
+    if not args.claude and not args.model:
+        args.model = default_model()
+    if not args.claude:
+        if not os.path.exists(args.model):
+            raise SystemExit(f'모델이 없음: {args.model}')
+        print(f'모델: {os.path.relpath(args.model, HERE)}')
+    ag.DETECTOR = ClaudeDetector() if args.claude else YoloDetector(args.model, args.conf)
     bins = load_bins()
     table = load_table()
     force_cls = set(args.force_cls or [])
@@ -107,46 +141,101 @@ def run(args):
         raise SystemExit(f'bins.json 에 수거 위치가 없는 종류: {missing}')
     spots = Spots()
     log = TaskLog()
+    log.data['model'] = 'claude' if args.claude else args.model
     robot = Robot()
     moved, outcome, t_all, empty = 0, 'running', time.time(), 0
 
-    def keep(o, base):
+    now = {'k': 0}
+
+    def why_not(o, base):
+        """이 물체를 고르지 않는 이유 (고를 수 있으면 None): 색종이 위 물체(이미 놓은 것), 못 잡는 자세로 놓인 물체."""
         xy = obj_xy(o, base, table)
         if in_bin(xy, bins):
-            return False
-        s = spots.find(o.get('name'), xy)
-        return s is None or s['n'] < MAX_TRY
+            return '색종이 위 (이미 놓은 물체)'
+        never = [s for s in spots.items if s.get('never') and now['k'] - s['never'] < NEVER_RECHECK_ROUNDS]
+        s0 = spots.find(o.get('name'), xy)
+        if s0 in never:
+            return f"못 잡는 자리·방향이라 건너뜀 ({s0.get('why', '')})"
+        # 화면 좌우 끝에 걸친 조각: 일부만 보여 위치가 다르게 계산됨 → 잘린 쪽으로 가까운 방향에 '못 잡는 물체'가 있으면 그 물체의 일부
+        x1, _, bw, _ = o['bbox']
+        left, right = x1 <= ag.EDGE_PX, x1 + bw >= FRAME_W - ag.EDGE_PX
+        if never and left != right:
+            b = base - (o['cx'] - FRAME_W / 2) / PX_PER_DEG
+            lo, hi = (b - 3, b + SHADOW_DEG) if left else (b - SHADOW_DEG, b + 3)
+            if any(lo <= math.degrees(math.atan2(s['xy'][1], s['xy'][0])) <= hi for s in never):
+                return '건너뛴 물체의 일부 (화면 끝에 걸침)'
+        return None
+
+    def keep(o, base):
+        return why_not(o, base) is None
+
+    def rank(o, base):
+        """고르는 순서: 처음 보는 물체(0) → 포기했던 물체는 실패가 적은 것부터 (실패 횟수). 실패한 물체도 빼지는 않음."""
+        s = spots.find(o.get('name'), obj_xy(o, base, table))
+        return s['n'] if s is not None and s['n'] >= MAX_TRY else 0
 
     try:
-        for k in range(1, MAX_ROUNDS + 1):
+        for k in range(1, args.max_rounds + 1):
+            now['k'] = k
             t0 = time.time()
             print(f'[{k}] 둘러보기 (옮긴 물체 {moved}개)')
-            found = find_and_center(robot, log, SCAN_BASES, k, keep)
+            found = find_and_center(robot, log, SCAN_BASES, k, keep, rank, why_not)
             if found is None:
-                empty += 1                                # 가운데로 맞추다 놓친 경우도 None → 한 번 더 둘러봄
+                empty += 1
                 if empty >= 2:
                     outcome = 'done'
-                    print('두 번 둘러봐도 잡을 물체 없음 → 끝')
+                    print('두 번 둘러봐도 잡을 수 있는 물체 없음 → 끝')
                     break
                 continue
             empty = 0
             base, obj, img = found
-            objs = [o for o in find_objects(img) if keep(o, base)]
+            if obj.get('lost'):                           # 가운데로 맞추다 놓침 → 이 물체는 한 번 실패로 적고 다음 물체로
+                n = spots.fail(obj.get('name'), obj_xy(obj, base, table), 1)['n']
+                print(f'  이 물체 실패 {n}번 → 다른 물체부터')
+                continue
+            objs = [o for o in find_objects(img, ag.NEAR_Y_CENTER) if keep(o, base)]   # 가운데 맞출 때와 같은 범위
+            # 화면 좌우 끝에 걸친 물체는 일부만 보여 폭·각도가 틀림 → 가운데로 맞춘 물체가 아니면 후보에서 뺌
+            # (12/11: 병을 가운데로 맞췄는데 왼쪽 끝에 걸친 주스팩 조각(폭 1.1cm)을 '가장 가까운 물체'로 고름)
+            objs = [o for o in objs if abs(o['cx'] - FRAME_W / 2) < EDGE_KEEP_PX or not ag.at_edge(o)]
             t_scan = time.time()
+            target = obj
             xy0 = obj_xy(obj, base, table)
             s = spots.find(obj['name'], xy0)
             h_hint = s['h_hint'] if s else 0.0
-            obj, plan = choose_plan(objs, base, table, h_hint)
+            rot = bool(s and s.get('rot'))                # 지난번에 물체 위에서 닿고 빈손으로 닫힘 → 손목을 90도 돌려 봄 (컵)
+            obj, plan = choose_plan(objs, base, table, h_hint, first=target, rot=rot)
             if obj is None:
-                print('  가운데로 맞춘 뒤 물체를 다시 못 찾음')
+                # 실패로 적어야 같은 물체를 끝없이 다시 쫓지 않음 (12/12: 적지 않아서 99→113→95 를 5라운드 똑같이 반복)
+                n = spots.fail(target.get('name'), xy0, 1)['n']
+                print(f'  가운데로 맞춘 뒤 물체를 다시 못 찾음 → 이 물체 실패 {n}번')
                 continue
+            # 긴 물체의 먼 끝이 화면 위로 잘렸으면 카메라를 앞으로 내밀어 한 장 더 찍고 윤곽을 합침 → 진짜 중간을 앎
+            # (12/11 사용자: "중간을 잡으라니까 또 끝을 잡음" — 먼 끝을 몰라 보이는 끝에서 5cm 로 짐작했었음)
+            obj0 = obj                                    # 합치기 전 물체 (옆 물체 목록에서 자기 자신 빼기용)
+            if needs_far_view(obj):
+                robot.go([base, *ag.FWD, ag.OBS_WRIST, ag.OBS_GRIP])
+                img_f = robot.frame()
+                log.save(f'try{k}_fwd.jpg', img_f)
+                merged, why = merge_far_view(obj, img, img_f)
+                print(f'  앞 보기 ({ag.FWD_DR:.0f}cm 앞으로): {why}')
+                if merged is not None:
+                    others = [q for q in objs if q is not obj0]
+                    obj = merged
+                    plan = plan_grasp(obj, base, table, h_hint, False, others, rot=rot)
             cls = obj['name']
             xy = obj_xy(obj, base, table)
-            if plan['skip'] and cls in force_cls:
-                others = [q for q in objs if q is not obj]
-                plan = plan_grasp(obj, base, table, h_hint, True, others)
-                plan['notes'].append(f'--force-cls {cls}: 넓거나 옆 물체와 가까워도 시도')
+            s = spots.find(cls, xy)
+            retry = s is not None and s['n'] >= MAX_TRY          # 포기했던 물체를 다시 시도하는 중
+            if retry:
+                print(f"  포기했던 물체 다시 시도 (실패 {s['n']}번)")
+            forced = False
+            if plan['skip'] and plan['mode'] is not None and (cls in force_cls or retry):   # 옆 물체 때문에 건너뛴 경우만
+                others = [q for q in objs if q is not obj0]
+                forced = True
+                plan = plan_grasp(obj, base, table, h_hint, True, others, rot=rot)
+                plan['notes'].append(('--force-cls ' + cls if cls in force_cls else '다시 시도') + ': 옆 물체와 가까워도 시도')
             log.save(f'try{k}_target.jpg', draw_plan(img, obj, plan))
+            log.save(f'try{k}_raw.jpg', img)                              # 표시 없는 원본: 계산 바꾼 뒤 다시 돌려볼 때
             print(f"  {describe(obj)}")
             print(f"  계획: {cls} 1번 {plan['base']}, 거리 {plan['r']}cm, 손목 {plan['wrist']}, {plan['mode']}, "
                   f"벌림 {plan['open']}(약 {plan['gap_cm']}cm), 닫기 {plan['close']} (폭 약 {plan['width_cm']}cm)")
@@ -160,19 +249,41 @@ def run(args):
                 break
             if plan['skip']:
                 print('  잡지 않음: ' + plan['skip'])
-                spots.fail(cls, xy, MAX_TRY)
+                s = spots.fail(cls, xy, MAX_TRY)
+                if plan['mode'] is None:                      # 팔이 안 닿거나 손가락 높이 차 초과 → 당분간 다시 시도 안 함
+                    s['never'] = k
+                    s['why'] = f"거리 {plan['r']}cm, 손목 {plan['wrist']}"
+                    print(f'  → 이 자리·방향에서는 못 잡음: {NEVER_RECHECK_ROUNDS}라운드 동안 건너뜀')
                 rec['result'] = 'skipped'
                 continue
             t_plan = time.time()
+            replan = []
+
+            def recheck(contact_z, plan=plan, obj=obj, obj0=obj0, forced=forced):
+                """내려가다 닿은 높이가 계획에 쓴 높이보다 뚜렷이 높으면 (물체가 더 높음 = 잡을 점이 실제로는 더 가까움) 다시 계획.
+                낮게 닿은 경우는 다시 계획하지 않음 (손가락이 물체 양옆으로 내려가면 물체보다 1.5~2cm 낮게 닿음)."""
+                hc = contact_z - TABLE_Z
+                if not plan['mid'] or hc - plan['h_used'] < RECHECK_DH:
+                    return None
+                p2 = plan_grasp(obj, base, table, hc, forced, [q for q in objs if q is not obj0], rot=rot)
+                if p2['skip'] or abs(p2['r'] - plan['r']) < RECHECK_DR:
+                    return None
+                replan.append(p2)
+                return p2
             try:
                 res = grasp(robot.arm, plan['base'], plan['r'], plan['wrist'], plan['close'], safe=True,
-                            open_angle=plan['open'], gap_cm=plan['gap_cm'], log=lambda s: print('  ' + s))
+                            open_angle=plan['open'], gap_cm=plan['gap_cm'], log=lambda s: print('  ' + s), recheck=recheck,
+                            dz_max=plan.get('dz_max'))
             except Unreachable as e:
-                print('  ' + str(e))
-                spots.fail(cls, xy, MAX_TRY)
+                print('  ' + str(e) + f' → {NEVER_RECHECK_ROUNDS}라운드 동안 건너뜀')
+                s = spots.fail(cls, xy, MAX_TRY)
+                s['never'], s['why'] = k, '팔이 닿지 않음'
                 rec['result'] = 'unreachable'
                 robot.cur = None
                 continue
+            if replan:                                    # 닿은 높이로 자리를 옮겨 잡음 → 이후 기록·열기는 새 계획 기준
+                plan = replan[0]
+                rec['plan2'] = plan
             robot.cur = res['lifted']
             t_grasp = time.time()
             ok, why, chk = check_held(robot, res, log, k)
@@ -182,18 +293,28 @@ def run(args):
             if not ok:
                 q = list(robot.cur)
                 q[5] = plan['open']                       # 옆 물체를 건드리지 않게 잡을 때만큼만 벌림
-                robot.go(q, 800)
+                robot.go(q, 500)
                 hh = None
                 if res['contact_z'] is not None and res['contact_z'] - TABLE_Z >= 2.0:
                     hh = res['contact_z'] - TABLE_Z
                     print(f'  책상보다 {hh:.1f}cm 위에서 닿음 → 다음엔 높은 물체로 보고 거리 계산')
-                n = spots.fail(cls, xy, 1, hh)['n']
+                elif plan.get('h_assumed'):
+                    hh = 0.5                              # 높이를 가정하고 갔는데 책상 높이에서 닿음 → 납작한 물체일 수 있음
+                    print(f"  높이 {plan['h_used']}cm 를 가정했는데 책상 높이에서 닿음 → 다음엔 납작한 물체로 보고 거리 계산")
+                s = spots.fail(cls, xy, 1, hh)
+                n = s['n']
+                if (cls == 'plastic' and not plan['mid'] and res['contact_z'] is not None and res['contact_z'] - TABLE_Z >= 2.0
+                        and res['grip_real'] is not None and res['close'] - res['grip_real'] < ag.STALL_DEG):
+                    # 물체 위에서 닿았는데 닫을 때 아무것도 안 걸림 = 손가락이 물체의 긴 방향으로 닫힘 → 다음엔 손목을 90도 돌림
+                    s['rot'] = not s.get('rot', False)
+                    print('  물체 위에서 닿았는데 빈손으로 닫힘 → 다음엔 손목을 90도 돌려서 잡아 봄')
                 rec['result'] = 'missed'
-                print(f'  이 자리 실패 {n}/{MAX_TRY}')
+                print(f'  이 자리 실패 {n}번' + (' → 뒤로 미룸 (다른 물체가 없으면 다시 시도)' if n >= MAX_TRY else ''))
                 continue
             robot.cur = place(robot.arm, res, cls, bins, log=lambda s: print('  ' + s))
             t_place = time.time()
             moved += 1
+            spots.clear(cls, xy)                          # 옮긴 물체의 기록(잰 높이, 실패 횟수)은 지움
             sec = {'scan': round(t_scan - t0, 1), 'plan': round(t_plan - t_scan, 1), 'grasp': round(t_grasp - t_plan, 1),
                    'check': round(t_check - t_grasp, 1), 'place': round(t_place - t_check, 1), 'total': round(t_place - t0, 1)}
             rec.update({'result': 'placed', 'sec': sec})
@@ -205,23 +326,36 @@ def run(args):
                 break
         else:
             outcome = 'max_rounds'
-            print(f'{MAX_ROUNDS}번 반복해서 멈춤')
+            print(f'{args.max_rounds}번 반복해서 멈춤')
     finally:
+        try:                                              # 그리퍼가 닫힌 채 끝나면 (Ctrl+C 등) 서보가 계속 밀고 있음 → 풀어 둠
+            from grasp import REST_GRIP
+            q = robot.arm.read6()
+            if None not in q and q[5] > REST_GRIP + 15:
+                q[5] = REST_GRIP
+                robot.arm.write6(q, 500)
+                print(f'  그리퍼를 {REST_GRIP} 로 풀어 둠')
+        except Exception as e:
+            print(f'  (그리퍼 풀기 실패: {e})')
         robot.close()
         log.finish(outcome)
-        left = [s for s in spots.items if s['n'] >= MAX_TRY]
-        for s in left:
-            print(f"  포기한 물체: {s['cls']} 대략 ({s['xy'][0]:.0f}, {s['xy'][1]:.0f})cm")
+        for s in spots.items:
+            if s.get('never'):
+                print(f"  못 잡는 자리·방향이라 건너뛴 물체: {s['cls']} 대략 ({s['xy'][0]:.0f}, {s['xy'][1]:.0f})cm, {s.get('why', '')}")
+            elif s['n'] >= MAX_TRY:
+                print(f"  여러 번 실패한 물체: {s['cls']} 대략 ({s['xy'][0]:.0f}, {s['xy'][1]:.0f})cm, 실패 {s['n']}번")
         print(f'결과: {outcome}, 옮긴 물체 {moved}개, 전체 {time.time() - t_all:.0f}s  기록: {log.dir}')
 
 
 def main():
     ap = argparse.ArgumentParser(description='손목 카메라만으로 찾기 → 잡기 → 종류별로 놓기 반복')
-    ap.add_argument('--model', required=True, help='YOLO 모델 (train/ncnn_wrist_v4/480x640_ncnn_model 또는 .pt)')
+    ap.add_argument('--claude', action='store_true', help='YOLO 대신 Claude 가 사진을 보고 인식·분류 (results/claude_req)')
+    ap.add_argument('--model', help='YOLO 모델 (.pt 또는 NCNN 폴더). 안 주면 models/ncnn_wrist_seg_v5d_c3')
     ap.add_argument('--conf', type=float, default=ag.YOLO_CONF)
     ap.add_argument('--once', action='store_true', help='하나만 옮기고 끝')
     ap.add_argument('--plan-only', action='store_true', help='둘러보고 계획만 출력 (잡지 않음)')
-    ap.add_argument('--force-cls', nargs='*', help='이 종류는 넓거나 옆 물체와 가까워도 잡기 시도 (예: paper)')
+    ap.add_argument('--force-cls', nargs='*', help='이 종류는 옆 물체와 가까워도 처음부터 잡기 시도 (예: paper)')
+    ap.add_argument('--max-rounds', type=int, default=MAX_ROUNDS, help=f'최대 라운드 (기본 {MAX_ROUNDS}, 못 잡는 물체가 남으면 여기서 멈춤)')
     run(ap.parse_args())
 
 

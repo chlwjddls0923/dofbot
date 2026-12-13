@@ -9,7 +9,8 @@
   ④ 최소 외접 사각형으로 짧은 변 방향 → 손목 = 90 + 짧은 변 각도, 폭 → 그리퍼 닫는 각도
      벌리는 폭 = 물체 폭 + 양쪽 1cm, 단 옆 물체에 손가락이 닿지 않는 만큼까지만 (안 되면 다른 물체)
   ⑤ grasp.py: 8cm부터 닿는지 확인하며 내려가다가 수직 고정 → 닿으면 닫고 들어올리기
-  ⑥ 잡혔는지 확인: 그리퍼가 덜 닫혔거나, 팔을 10도 돌려도 물체가 화면 같은 자리에 남으면 성공
+  ⑥ 잡혔는지 확인: 들어올린 뒤에도 그리퍼가 덜 닫혀 있으면 성공. 끝까지 닫혔으면 팔을 10도 돌려 사진 두 장을 비교
+     (쥔 물체는 화면 제자리에 남음. check_held)
   ⑦ 실패하면 다시 찾아서 한 번 더 (높은 물체였으면 거리 보정)
 
 실행:
@@ -35,7 +36,8 @@ from datetime import datetime
 import cv2
 import numpy as np
 
-from grasp import plan_descent
+from arm_ik import fk, ik_fixed
+from grasp import ROLL_DZ_MAX, plan_descent
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CALIB_FILE = os.path.join(HERE, 'calib_y_to_r.json')
@@ -44,6 +46,12 @@ OUT_DIR = os.path.join(HERE, 'results', 'auto')
 # ================= 설정 (근거는 대화 기록 11/27~11/30) =================
 OBS = (120, 0, 1)            # 관찰 자세 2·3·4번. 그리퍼 끝은 약 12cm 앞, 7cm 높이
 OBS_WRIST, OBS_GRIP = 90, 10
+# 앞 보기 자세: 관찰 자세와 높이·카메라 각도는 같고 FWD_DR 만큼 앞으로 (12/11, 긴 물체의 먼 끝이 화면 위로 잘릴 때)
+# 두 사진에 같이 보이는 물체 무늬로 좌표를 맞춤 (merge_far_view)
+_OBS_R, _OBS_Z, _OBS_A = fk(*OBS)
+FWD = tuple(ik_fixed(_OBS_R + 4.0, _OBS_Z, _OBS_A))   # 8cm 는 두 사진이 거의 안 겹쳐 무늬 대응 실패 (12/11)
+FAR_MIN_MATCH = 10
+FWD_DR = fk(*FWD)[0] - _OBS_R
 SCAN_BASES = list(range(45, 136, 15))   # 135도 넘으면 다른 책상이 보임
 BASE_RANGE = (30, 150)       # capture_sweep.LIMITS[1]
 FRAME_W, FRAME_H = 640, 480
@@ -58,21 +66,56 @@ Y_TO_R = [(286, 20.7), (400, 15.0), (458, 12.5)]
 # 높이 h인 물체의 윗면은 실제보다 멀리 계산됨 → r = r_평면 - (r_평면 - CAM_R) * h / CAM_Z
 # (종이: 화면 가운데 y=240, 높이 약 4cm, 실제 18cm로 맞춘 값)
 CAM_R, CAM_Z = 6.0, 13.0
-R_MAX = 16.0                 # 그리퍼를 수직으로 세워 내릴 수 있는 가장 먼 거리 (그 밖은 기울여 잡기, grasp.plan_descent)
+R_MAX = 16.0                 # 그리퍼를 수직으로 세워 내릴 수 있는 가장 먼 거리 (참고용. 실제 판단은 grasp.plan_descent)
 TABLE_Z = -4.0               # 모델 높이에서 책상 (처짐·링크 오차로 -4 ~ -4.5)
 PX_PER_CM_K = 635.0          # 화면 px/cm ≈ K / r  (USB 2cm ≈ 100px @ r 12.5)
 NARROW_CM, MAX_WIDTH_CM = 3.0, 6.5   # 그리퍼 최대로 벌리면 약 6cm
 CLOSE_NARROW, CLOSE_NORMAL = 165, 120
-STALL_DEG = 4                # 닫기 명령보다 이만큼 덜 닫히면 무언가 잡음 (단단한 물체만)
-ELONGATED = 1.3              # 긴 변/짧은 변 비율이 이보다 크면 '긴 물체' (끝부분 잡기 규칙 적용)
-WRIST_RATIO = 1.1            # 이보다 크면 손목을 짧은 변에 맞춤. 둥근 물체는 돌려도 손해 없어서 낮게
-                             # (11/27 흰 상자는 일부만 검출돼 비율 1.16 → 1.3 기준이면 손목 90으로 틀림)
+# 종류별 닫기 각도 (클수록 더 꽉). 12/11 사용자: "플라스틱 병은 그리퍼가 더 많이 닫혀야 함"
+# (페트병 120 명령 → 116 에서 멈췄다 들어올리며 빠짐 2번)
+CLOSE_BY_CLS = {'plastic': 150, 'vinyl': 170, 'paper': 170}
+#   vinyl 170: 12/12 사용자 "비닐로 인식되면 그리퍼를 최대한 닫아" (170 = 서보 한계)
+#   paper 170: 12/12 사용자 "끝까지 안 닫혀서 놓침" (종이 뭉치 120 명령 → 114 에서 멈췄다 들어올리며 빠짐).
+#              명령을 크게 주면 서보가 더 세게 쥠. 빈손이면 170 까지 가서 잡힘 판정도 쉬워짐
+ROUND_FWD_CM = 0.15          # 둥근 물체(구긴 종이·비닐)는 '아래 끝 + 반폭'보다 이만큼 더 앞(먼 쪽)을 잡음
+                             # 12/12 사용자: "너무 로봇 쪽을 잡았어, 조금 더 앞을" → 1.5. 이어서 "너무 앞, 그 변화의 10%만" → 0.15
+                             # (아래 끝이 그림자·불룩한 앞면 때문에 실제보다 가깝게 재지는 것으로 추정). 눈으로 보고 조정
+STALL_DEG = 4                # 닫는 순간 닫기 명령보다 이만큼 덜 닫히면 무언가 닿음 (기록용)
+HELD_DEG = 4                 # 들어올린 뒤에도 닫기 명령보다 이만큼 덜 닫혀 있으면 쥐고 있음 (빈손이면 명령값 -1 정도까지 닫힘)
+STAY_PX = 50                 # 팔을 돌려도 물체 상자의 네 변이 이만큼 안으로 그대로면 그리퍼에 쥐인 물체
+                             # (12/12 사진 25쌍: 쥔 물체 2~39px, 책상에 남은 물체 124px 이상)
+ELONGATED = 1.3              # 긴 변/짧은 변 비율이 이보다 크면 먼 끝이 잘렸을 때 앞 보기로 전체를 봄 (needs_far_view)
+ROUND_RATIO = 1.4            # 비율이 이보다 작으면 '둥근 물체'(구긴 종이·비닐 뭉치, 컵), 크면 '긴 물체'(병·팩·봉지)
+                             # 12/12: 종이 뭉치 비율 1.14~1.33, 팩·병 1.41 이상. 1.3 기준일 때 뭉치(1.33)를 긴 물체로 보고
+                             # 손가락을 앞뒤로 돌려 잡다 놓침
+# 전체가 보이는 긴 물체의 높이 가정 (cm, 종류별). 잡을 점(긴 축 중간)은 물체 윗면 위의 점이라, 높이를 0 으로 보면
+# 실제보다 멀게 계산됨 (12/12 누운 병: 중간이 17~18cm 인데 22.4cm 로 계산 → 먼 쪽 끝을 잡아 놓을 때 색종이 밖으로 나감).
+# 내려가다 닿은 높이가 가정보다 높으면 그 높이로 다시 계산하고(run_wrist_task recheck), 실패하면 잰 높이를 다음에 씀
+#   paper 4.0: 12/12 음료팩이 높이 0 으로 23.5cm 실패 → 잰 높이 4cm 로 19.5cm 성공
+#   plastic 3.5: 누운 병(지름 약 4.5cm). 4.5 로 두면 16.7cm(로봇 쪽 끝), 3.5 면 12/12 2번 성공 자리(19.4cm)와 같고 22번은 18.0cm
+DEFAULT_H = {'plastic': 3.5, 'paper': 4.0, 'vinyl': 2.0}
+# 둥근 물체의 거리 = 판에 닿는 로봇 쪽 끝 + 반폭. 반폭(cm) = 짧은 변(px) / SIZE_PX_PER_CM / 2, 최대 HALF_MAX_CM
+#   예전엔 px_per_cm(거리) = 635/거리 로 나눴는데, 가까운 물체일수록 반폭이 작게 나와 로봇 쪽 끝을 잡음:
+#   같은 과자 봉지를 13.4cm 에서 +3.1cm(16.6cm, 실패), 15.9cm 에서 +3.9cm(19.9cm, 성공). 컵도 +4.3cm(18.7cm)에서 성공 (12/12)
+#   → 거리와 상관없이 같은 값으로 나눔 (물체가 화면에 보이는 크기는 카메라까지 거리로 정해지고, 그 거리는 조금만 변함)
+SIZE_PX_PER_CM = 40.0
+HALF_MAX_CM = 4.3
+EDGE_STRAIGHT_PX = 15        # 물체의 로봇 쪽 가장자리(열마다 가장 아래 픽셀)에 직선을 맞췄을 때 어긋남이 이보다 작으면 '곧은 가장자리'
+                             # (12/12 컵 사진 7장: 옆으로 누운 컵 9px, 바닥·입구가 로봇 쪽인 컵 24~49px)
+CUP_HALF_CM = 3.0            # 옆으로 누운 컵: 곧은 가장자리에서 이만큼 안쪽이 컵의 축 (지름 약 6cm)
+CUT_MAX_PX = 50              # 화면 아래로 잘린 양을 이만큼(약 2cm)까지만 인정 (타원 짐작이 크게 나올 때. 12/12 종이 뭉치 72px → 12.9cm,
+                             # 14.2cm 에서 성공했던 물체)
 GRIP_MARGIN_CM = 1.5         # 긴 물체의 끝을 잡을 때 끝에서 이만큼 안쪽
+END_INSET_CM = 5.0           # 긴 물체: 로봇 쪽 끝에서 이만큼 안쪽(먼 쪽)을 잡음. 12/11 3cm(사용자 "3cm 앞") → 5cm(사용자 "중간 잡아봐", 190ml 팩 길이 약 10cm)
 BOTTOM_PICK_Y = 455          # 화면 아래로 잘린 물체는 이 높이(로봇 쪽 끝 근처)를 잡음
 DET_THR = 28                 # 책상 색과의 차이 기준 (Lab). 흰 물체를 못 찾으면 낮추기
 MIN_AREA = 2500
 CLOSE_PX = 11                # 윤곽 잇기 크기. 21이면 흰 상자가 안 갈라지지만 0.6cm 간격 물체가 합쳐짐
 NEAR_Y = 300                 # 물체 아래끝이 이보다 위(먼 곳)면 무시 (책상 밖 배경 제거)
+NEAR_Y_CENTER = 260          # 가운데로 맞출 때와 그 뒤 계획은 이만큼까지 봄. 둘러볼 때 아래끝 y≈305 로 경계에 걸친
+                             # 요구르트병이 돌리면 300 밖으로 빠져 '놓침'을 10라운드 반복 (12/12)
+EDGE_PX = 10                 # 상자가 화면 좌우 끝에서 이만큼 안이면 '끝에 걸침' (일부만 보여 위치·폭이 틀림)
+MATCH_PX = 150               # 돌린 뒤 예상 위치에서 이만큼 넘게 떨어진 물체는 다른 물체 (12/12: 99→113→95 로 두 물체 사이를 오감)
 # 그리퍼 각도 → 두 손가락 사이 간격(cm). 작을수록 넓게 벌어짐
 #   (101, 5.5) 상자 5.5cm를 잡고 멈춘 각도 / (157, 2.0) USB 2cm를 잡고 멈춘 각도 (11/27)
 #   (10, 6.0) "최대로 벌려도 약 6cm"는 추정값. (170, 0.5)도 추정. → 자로 재서 고칠 것
@@ -107,6 +150,15 @@ def y_to_r(y, table):
     return r0 + (r1 - r0) * (y - y0) / (y1 - y0)
 
 
+def r_to_y(r, table):
+    """y_to_r 의 역 (같은 직선 구간, 표 밖은 끝 구간 연장). 화면 밖이면 음수/480 이상."""
+    rs = [p[1] for p in table]                   # y 가 커질수록 r 은 작아짐
+    n = len(table)
+    i = 0 if r > rs[0] else n - 2 if r <= rs[-1] else max(j for j in range(n - 1) if rs[j] >= r)
+    (y0, r0), (y1, r1) = table[i], table[i + 1]
+    return y0 + (r - r0) * (y1 - y0) / (r1 - r0)
+
+
 def correct_height(r_flat, h):
     return r_flat - (r_flat - CAM_R) * h / CAM_Z if h > 0 else r_flat
 
@@ -130,7 +182,7 @@ def grip_angle(gap):
 
 
 # ---------- 물체 찾기 (모델 없음) ----------
-def detect_objects(img, thr=DET_THR):
+def detect_objects(img, thr=DET_THR, near_y=NEAR_Y):
     """책상 색과 다른 영역 + 윤곽선 → 구멍 메우기 → 덩어리별 볼록 껍질."""
     h, w = img.shape[:2]
     blur = cv2.GaussianBlur(img, (7, 7), 0)
@@ -152,7 +204,7 @@ def detect_objects(img, thr=DET_THR):
     for c in cv2.findContours(m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)[0]:
         area = cv2.contourArea(c)
         x, y, bw, bh = cv2.boundingRect(c)
-        if area < MIN_AREA or area > 0.6 * h * w or y + bh < NEAR_Y:
+        if area < MIN_AREA or area > 0.6 * h * w or y + bh < near_y:
             continue
         hull = cv2.convexHull(c)
         mask = np.zeros((h, w), np.uint8)
@@ -175,16 +227,78 @@ SHAPE_MIN_COVER = 0.35       # 상자 안 윤곽이 상자 면적의 이보다 �
 class YoloDetector:
     def __init__(self, path, conf=YOLO_CONF):
         from ultralytics import YOLO
-        self.m = YOLO(path, task='detect')
+        # seg 모델(12/11 seg_v1)이면 물체 윤곽도 모델이 줌. NCNN 폴더는 metadata.yaml 의 task 를 따름
+        self.m = YOLO(path)
         self.conf = conf
         # NCNN은 변환할 때 입력 크기가 고정됨 (train/export_ncnn.py: 480x640_ncnn_model)
-        self.imgsz = (480, 640) if 'ncnn' in path else 640
+        # NCNN 은 폴더. 'ncnn' 글자로 보면 models/ncnn_wrist_seg_v5d_c3/best.pt 도 NCNN 으로 봄 (12/12)
+        self.imgsz = (480, 640) if os.path.isdir(path) else 640
         self.names = self.m.names
 
+    def __call__(self, img, conf=None):
+        """[(상자, 클래스, 신뢰도, 윤곽 다각형 또는 None)]. 다각형은 원본 화면 좌표."""
+        r = self.m.predict(img, imgsz=self.imgsz, conf=conf or self.conf, verbose=False)[0]
+        polys = r.masks.xy if r.masks is not None else [None] * len(r.boxes)
+        return [(tuple(int(round(v)) for v in b), int(c), float(p), poly) for b, c, p, poly in
+                zip(r.boxes.xyxy.cpu().numpy(), r.boxes.cls.cpu().numpy(), r.boxes.conf.cpu().numpy(), polys)]
+
+
+class ClaudeDetector:
+    """YOLO 대신 Claude 가 사진을 보고 물체 상자와 종류를 알려줌 (12/11 사용자: "인식·분류는 Claude, 움직임만 코드").
+    사진을 CLAUDE_DIR/req_NNN_K.jpg (눈금 그린 것) 로 저장하고 req_NNN.json 답을 기다림.
+    답 형식: {"0": [{"box": [x1, y1, x2, y2], "cls": "paper"}], "1": [], ...}  (K 번 사진별 목록, 원본 640x480 좌표)"""
+    names = {0: 'paper', 1: 'vinyl', 2: 'plastic'}
+
+    def __init__(self, timeout=900):
+        self.dir = os.path.join(HERE, 'results', 'claude_req')
+        os.makedirs(self.dir, exist_ok=True)
+        self.n = len([f for f in os.listdir(self.dir) if f.endswith('.json')])
+        self.timeout = timeout
+        self.pre = {}
+
+    @staticmethod
+    def grid(img):
+        g = img.copy()
+        for x in range(0, FRAME_W, 40):
+            cv2.line(g, (x, 0), (x, FRAME_H), (0, 255, 255) if x % 80 == 0 else (200, 200, 200), 1)
+        for y in range(0, FRAME_H, 40):
+            cv2.line(g, (0, y), (FRAME_W, y), (0, 255, 255) if y % 80 == 0 else (200, 200, 200), 1)
+        for x in range(0, FRAME_W, 80):
+            cv2.putText(g, str(x), (x + 2, 12), cv2.FONT_HERSHEY_SIMPLEX, 0.4, (0, 0, 255), 1)
+        for y in range(80, FRAME_H, 80):
+            cv2.putText(g, str(y), (2, y - 2), cv2.FONT_HERSHEY_SIMPLEX, 0.4, (0, 0, 255), 1)
+        return g
+
+    def ask(self, imgs, labels):
+        self.n += 1
+        tag = f'req_{self.n:03d}'
+        for k, (img, lab) in enumerate(zip(imgs, labels)):
+            cv2.imwrite(os.path.join(self.dir, f'{tag}_{k}.jpg'), self.grid(img))
+        ans = os.path.join(self.dir, tag + '.json')
+        print(f'CLAUDE_REQ {tag} n={len(imgs)} ' + ' | '.join(labels), flush=True)
+        t0 = time.time()
+        while not os.path.exists(ans):
+            if time.time() - t0 > self.timeout:
+                raise SystemExit(f'{tag}: 답을 {self.timeout}s 동안 못 받음')
+            time.sleep(0.3)
+        time.sleep(0.2)
+        with open(ans) as f:
+            a = json.load(f)
+        ids = {v: k for k, v in self.names.items()}
+        out = []
+        for k in range(len(imgs)):
+            out.append([(tuple(int(v) for v in d['box']), ids[d['cls']], 1.0, None) for d in a.get(str(k), [])])
+        return out
+
+    def prefill(self, imgs, labels):
+        for img, res in zip(imgs, self.ask(imgs, labels)):
+            self.pre[id(img)] = (img, res)
+
     def __call__(self, img):
-        r = self.m.predict(img, imgsz=self.imgsz, conf=self.conf, verbose=False)[0]
-        return [(tuple(int(round(v)) for v in b), int(c), float(p)) for b, c, p in
-                zip(r.boxes.xyxy.cpu().numpy(), r.boxes.cls.cpu().numpy(), r.boxes.conf.cpu().numpy())]
+        e = self.pre.pop(id(img), None)
+        if e is not None and e[0] is img:
+            return e[1]
+        return self.ask([img], ['한 장'])[0]
 
 
 def sheet_mask(img):
@@ -253,16 +367,23 @@ def fg_mask(img, thr=DET_THR):
     return cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((CLOSE_PX, CLOSE_PX), np.uint8))
 
 
-def detect_objects_yolo(img, det):
+def detect_objects_yolo(img, det, near_y=NEAR_Y):
     """YOLO 상자 → detect_objects와 같은 모양의 dict (+ cls, name, conf, box, shape)."""
     h, w = img.shape[:2]
-    boxes = [d for d in det(img) if d[0][3] >= NEAR_Y]                    # 책상 밖 배경 제거 (규칙 방식과 같은 기준)
+    boxes = [d for d in det(img) if d[0][3] >= near_y]                    # 책상 밖 배경 제거 (규칙 방식과 같은 기준)
     if not boxes:
         return []
     fg, sheet = fg_mask(img), sheet_mask(img)
     objs = []
-    for (x1, y1, x2, y2), c, p in boxes:
-        hull, src = box_shape(img, (x1, y1, x2, y2), fg, sheet)
+    for (x1, y1, x2, y2), c, p, poly in boxes:
+        hull, src = None, None
+        if poly is not None and len(poly) >= 3:                           # seg 모델: 모델이 준 윤곽을 그대로 씀
+            hull = cv2.convexHull(np.round(poly).astype(np.int32).reshape(-1, 1, 2))
+            src = 'seg'
+            if cv2.contourArea(hull) < 0.1 * max(1, (x2 - x1) * (y2 - y1)):
+                hull = None
+        if hull is None:
+            hull, src = box_shape(img, (x1, y1, x2, y2), fg, sheet)
         mask = np.zeros((h, w), np.uint8)
         cv2.drawContours(mask, [hull], -1, 1, -1)
         mo = cv2.moments(hull)
@@ -275,9 +396,74 @@ def detect_objects_yolo(img, det):
     return objs
 
 
-def find_objects(img):
-    """--model을 주면 YOLO, 아니면 규칙 방식."""
-    return detect_objects_yolo(img, DETECTOR) if DETECTOR is not None else detect_objects(img)
+_LAST_FIND = [None, None, None]
+
+
+def find_objects(img, near_y=NEAR_Y):
+    """--model을 주면 YOLO, 아니면 규칙 방식. 같은 사진을 다시 물으면 앞 결과를 돌려줌 (YOLO 0.75s 절약).
+    near_y: 아래끝이 이보다 위(먼 곳)인 물체는 뺌."""
+    if _LAST_FIND[0] is img and _LAST_FIND[1] == near_y:
+        return _LAST_FIND[2]
+    objs = detect_objects_yolo(img, DETECTOR, near_y) if DETECTOR is not None else detect_objects(img, near_y=near_y)
+    _LAST_FIND[:] = [img, near_y, objs]
+    return objs
+
+
+def at_edge(o):
+    """상자가 화면 좌우 끝에 걸쳤나 (일부만 보임)."""
+    x1, _, bw, _ = o['bbox']
+    return x1 <= EDGE_PX or x1 + bw >= FRAME_W - EDGE_PX
+
+
+def needs_far_view(obj):
+    """긴 물체인데 먼 끝이 화면 위로 잘렸나 → 앞 보기로 전체를 봐야 중간을 알 수 있음."""
+    _, _, lp, sp = rect_angles(obj['hull'])
+    return lp / max(sp, 1) >= ELONGATED and obj['hull'][:, 0, 1].min() <= 2
+
+
+def merge_far_view(obj, img_obs, img_fwd):
+    """앞 보기 사진에서 같은 물체를 찾아 윤곽을 관찰 사진 좌표로 옮겨 합침 → (합친 물체 dict, 설명) 또는 (None, 이유).
+    두 사진에 같이 보이는 물체 무늬(SIFT)로 두 사진 사이 변환(호모그래피)을 구함. 물체 윗면이 평면이라
+    물체 높이·팔 처짐과 상관없이 맞음 (12/11: 판 기준 계산은 팩 높이 4cm 때문에 먼 끝을 화면 안 y 69 로 잘못 옮김)."""
+    fobjs = find_objects(img_fwd)
+    if not fobjs:
+        return None, '앞 보기에서 물체를 못 찾음'
+    sift = cv2.SIFT_create(1500)
+    m_obs = cv2.dilate(obj['mask'], np.ones((15, 15), np.uint8))
+    m_fwd = np.zeros((FRAME_H, FRAME_W), np.uint8)
+    for o in fobjs:
+        m_fwd |= o['mask']
+    m_fwd = cv2.dilate(m_fwd, np.ones((15, 15), np.uint8))
+    ka, da = sift.detectAndCompute(cv2.cvtColor(img_obs, cv2.COLOR_BGR2GRAY), m_obs * 255)
+    kb, db = sift.detectAndCompute(cv2.cvtColor(img_fwd, cv2.COLOR_BGR2GRAY), m_fwd * 255)
+    if da is None or db is None or len(ka) < 8 or len(kb) < 8:
+        return None, '무늬 특징점이 부족함'
+    good = [p[0] for p in cv2.BFMatcher(cv2.NORM_L2).knnMatch(db, da, k=2)
+            if len(p) == 2 and p[0].distance < 0.75 * p[1].distance]
+    if len(good) < FAR_MIN_MATCH:
+        return None, f'두 사진 무늬 대응 {len(good)}개 (최소 {FAR_MIN_MATCH})'
+    src = np.float32([kb[g.queryIdx].pt for g in good])
+    dst = np.float32([ka[g.trainIdx].pt for g in good])
+    H, inl = cv2.findHomography(src, dst, cv2.RANSAC, 4.0)
+    n_in = int(inl.sum()) if inl is not None else 0
+    if H is None or n_in < FAR_MIN_MATCH:
+        return None, f'두 사진 변환 실패 (맞는 대응 {n_in}개)'
+    # 앞 보기는 카메라가 앞으로 간 것뿐 → 화면이 아래로 밀린 모양이어야 함. 이상하면 버림 (잘못된 대응)
+    probe = cv2.perspectiveTransform(np.float32([[[320, 100]], [[320, 400]], [[100, 250]], [[540, 250]]]), H)[:, 0, :]
+    if not (probe[1, 1] - probe[0, 1] > 100 and probe[3, 0] - probe[2, 0] > 150 and probe[0, 1] < probe[1, 1]):
+        return None, '두 사진 변환이 이상함 (잘못된 대응)'
+    sp = src[inl.ravel() == 1]
+    o = max(fobjs, key=lambda q: sum(cv2.pointPolygonTest(q['hull'], (float(x), float(y)), False) >= 0 for x, y in sp))
+    mapped = cv2.perspectiveTransform(o['hull'].astype(np.float32), H)[:, 0, :]
+    hull = cv2.convexHull(np.vstack([obj['hull'][:, 0, :].astype(np.float32), mapped]).round().astype(np.int32)
+                          .reshape(-1, 1, 2))
+    fx, fy = o['hull'][:, 0, 0], o['hull'][:, 0, 1]
+    far_ok = fy.min() > 2 and fx.min() > 2 and fx.max() < FRAME_W - 3
+    # 먼 끝이 보이면 중간을 잡음. 로봇 쪽 끝이 화면 아래로 조금 잘린 건 보이는 부분의 중간으로 (조금 먼 쪽으로 치우침)
+    _, _, lp0, sp0 = rect_angles(obj['hull'])
+    m = dict(obj, hull=hull, whole=bool(far_ok), far_view=True, ratio0=lp0 / max(sp0, 1))   # ratio0: 합치기 전 긴 변/짧은 변
+    return m, ('먼 끝까지 보임' if far_ok else '앞 보기에서도 먼 끝이 잘림') + \
+        f' (무늬 대응 {n_in}개, 먼 끝 y {mapped[:, 1].min():.0f})'
 
 
 def describe(o):
@@ -328,22 +514,194 @@ def side_clearance(p, sa, la, others, scale):
     return out[0], out[1]
 
 
-def plan_grasp(obj, base, table, h_hint=0.0, force=False, others=()):
+def near_edge_line(mask, cx, table):
+    """물체 윤곽의 로봇 쪽 가장자리 (열마다 가장 아래 픽셀, 양 끝 10%씩 뺌)에 직선을 맞춤.
+    → (곧은가, 책상 위에서 본 가장자리 방향(도), cx 열에서 가장자리 거리 cm) 또는 None (화면 아래로 많이 잘렸거나 너무 짧음).
+    방향: 0 = 로봇을 마주 보고 가로(좌우)로 놓임, + = 오른쪽 끝이 로봇에 더 가까움.
+    화면은 비스듬히 봐서 세로가 가로의 절반쯤으로 눌려 보임 → 화면 기울기를 책상 위 각도로 바꿔서 돌려줌
+    (12/12 옆으로 누운 컵: 화면에서는 26도, 책상 위에서는 약 48도 대각선).
+    가장자리는 책상에 닿아 있어 높이 때문에 생기는 오차가 없음. 윤곽 전체의 가로세로 비율은 높이가 있는 물체에서 믿을 수 없음
+    (같은 컵: 윤곽은 세로로 긴 것으로 나와 손목 90 → 컵의 긴 방향을 집음)."""
+    cols = np.nonzero(mask.any(axis=0))[0]
+    if len(cols) < 60:
+        return None
+    xs = cols[int(len(cols) * 0.1):int(len(cols) * 0.9)]
+    yb = (mask.shape[0] - 1 - np.argmax(mask[::-1, xs], axis=0)).astype(float)
+    ok = yb < FRAME_H - 3
+    if ok.mean() < 0.6 or ok.sum() < 60:
+        return None
+    cf = np.polyfit(xs[ok], yb[ok], 1)
+    res = float(np.sqrt(np.mean((np.polyval(cf, xs[ok]) - yb[ok]) ** 2)))
+    y_e = float(np.polyval(cf, cx))
+    r_e = y_to_r(y_e, table)
+    cm_per_px_y = abs(y_to_r(y_e - 10, table) - y_to_r(y_e + 10, table)) / 20
+    alpha = math.degrees(math.atan(cf[0] * cm_per_px_y * px_per_cm(r_e)))
+    return res <= EDGE_STRAIGHT_PX, alpha, r_e
+
+
+def plan_grasp(obj, base, table, h_hint=0.0, force=False, others=(), rot=False):
+    """rot: 둥근 플라스틱(컵)을 지난번 방향으로 닫았더니 물체 위에서 닿고 아무것도 안 잡혔음 → 손목을 90도 돌려 계획."""
     la, sa, long_px, short_px = rect_angles(obj['hull'])
     ratio = long_px / max(short_px, 1)
     mask = obj['mask']
-    # 잡을 지점: 기본은 보이는 부분의 중심.
-    # 화면 아래로 잘린 "긴" 물체만 로봇 쪽 끝 근처를 잡음 (11/27 USB 성공: 보이는 중심보다 아래)
-    # 둥근 물체는 잘려도 보이는 중심이 실제 중심에 더 가까움 (11/27 컵: 중심 y≈356 → 실제 18cm)
-    if obj['touches_bottom'] and ratio >= ELONGATED:
-        xs = np.where(mask[BOTTOM_PICK_Y] > 0)[0]
-        px, py = (float(xs.mean()) if len(xs) else obj['cx']), float(BOTTOM_PICK_Y)
+    # 긴 물체(병·팩·봉지)인가, 둥근 물체(구긴 종이·비닐 뭉치, 컵)인가
+    #   - 앞 보기로 합친 윤곽은 합치기 전 비율도 봄 (12/12 옆으로 누운 두유팩: 원래 1.78 인데 합친 뒤 1.4 아래로 내려가 둥근 물체로 봄)
+    #   - 화면 아래로 가장 넓은 곳이 잘렸고 가로로 길면 (아래 줄 폭이 최대 폭의 90% 이상) 반쯤만 보이는 것이라 비율을 믿을 수 없음
+    #     → 둥근 물체로 봄 (12/12 뒤집힌 컵: 윗부분만 보여 비율 1.42 → 긴 물체로 보고 6cm 먼 곳을 잡으러 감)
+    rows_ = mask.sum(axis=1)
+    cut_wide = bool(obj['touches_bottom'] and rows_[-4:].max() >= 0.9 * max(rows_.max(), 1) and abs(la) < 30)
+    long_obj = (ratio >= ROUND_RATIO or obj.get('ratio0', 0) >= ROUND_RATIO) and not cut_wide
+    # 잡을 지점: 둥근 물체는 윤곽 무게중심.
+    # 긴 물체는 최소 외접 사각형(하늘색)의 가운데 선 위, 로봇 쪽 끝에서 END_INSET_CM 안쪽.
+    #   - 가운데 선 위라서 대각선으로 놓여도 폭 방향 가운데를 잡음
+    #     (12/11 종이팩 대각선: 예전엔 y=455 줄의 마스크 평균을 써서 모서리로 치우침, 사용자 "오른쪽 2cm")
+    #   - 화면 아래에 닿든 안 닿든 같은 규칙 (12/11: 안 닿으면 3cm 규칙이 빠져 팩 끝을 잡음)
+    #   - 화면 아래로 잘렸으면 실제 끝은 더 아래 → BOTTOM_PICK_Y 를 끝으로 봄 (11/27 USB 성공 기준 유지)
+    #   - 단, 물체 전체가 화면 안에 보이면 긴 축 중간을 잡음 (12/11 사용자 요청)
+    #   - 그 점이 수직으로 못 내려가는 거리면 기울여 잡는데, 두 손가락 높이 차가 허용(arm_ik dz_max) 안일 때만.
+    #     넘으면 아래에서 로봇 쪽으로 허용될 때까지만 당김
+    hx, hy = obj['hull'][:, 0, 0], obj['hull'][:, 0, 1]
+    whole = hx.min() > 2 and hy.min() > 2 and hx.max() < FRAME_W - 3 and hy.max() < FRAME_H - 3
+    whole = obj.get('whole', whole)          # 앞 보기로 합친 윤곽이면 merge_far_view 가 정함 (윤곽이 화면 위로 나감)
+    mid = long_obj and whole
+    # 물체 높이 h: 지난 시도에서 잰 값(h_hint)이 있으면 그것. 없으면 전체가 보이는 긴 물체만 종류별 기본 높이를 가정
+    h_assumed = bool(mid and not h_hint > 0 and obj.get('name') in DEFAULT_H)
+    h = DEFAULT_H[obj['name']] if h_assumed else h_hint
+
+    def inside(q):                           # 윤곽 안인가 (합친 윤곽은 화면 밖까지 있어서 마스크 대신 다각형으로 봄)
+        return cv2.pointPolygonTest(obj['hull'], (float(q[0]), float(q[1])), False) >= 0
+    # 손목: 긴 물체는 짧은 변을 잡게 돌림. 둥근 물체는 항상 90 (손가락이 좌우로 닫힘)
+    #   거리(앞뒤) 계산은 1~2cm 틀릴 수 있고 좌우는 가운데로 맞춰 정확함 → 좌우로 닫으면 앞뒤로 틀려도 물체가 손가락 사이에 있음
+    #   (12/12 같은 종이 뭉치: 손목 137·153 으로 2번 놓치고 90 으로 잡음. 예전엔 16cm 안에서 비율 1.1 넘으면 돌렸음)
+    #   비닐도 항상 90: 모양이 없는 얇은 물체라 어느 방향으로 집어도 되고, 좌우로 닫으면 기울어도 두 손가락 높이가 같음
+    #   (12/12: 손목 0·158 로 앞뒤로 집다 2번 놓침 / 손가락 높이 차 때문에 2번 건너뜀)
+    soft = obj.get('name') == 'vinyl'
+    wrist_est = max(0, min(180, int(round(90 + sa)))) if long_obj and not soft else 90
+
+    def reachable(rr):                       # 두 손가락 수평으로 책상 근처까지 내려갈 수 있나 (벌림 최대 폭 기준, 보수적)
+        dp_ = plan_descent(rr, wrist_est, grip_gap(10))
+        return dp_['mode'] is not None and (dp_['floor'] is None or dp_['floor'] <= TABLE_Z + 1.0)
+    if mid:
+        (rcx, rcy), _, _ = cv2.minAreaRect(obj['hull'])
+        px, py = float(rcx), float(rcy)
+    elif long_obj:
+        (rcx, rcy), _, _ = cv2.minAreaRect(obj['hull'])
+        c = np.array([rcx, rcy])
+        d = np.array([math.cos(math.radians(la)), math.sin(math.radians(la))])
+        if d[1] < 0:
+            d = -d                                                   # 화면 아래쪽 = 로봇 쪽
+        end_y = BOTTOM_PICK_Y if obj['touches_bottom'] else FRAME_H - 1
+        end = c.copy()
+        for _ in range(1000):                                        # 가운데 선을 따라 로봇 쪽 끝까지
+            q = end + d * 2
+            if q[1] > end_y or not inside(q):
+                break
+            end = q
+        # 끝에서 가운데 쪽으로 실제 END_INSET_CM 만큼 (가로는 px_per_cm, 세로는 Y_TO_R 로 원근 반영). 가운데를 넘지 않음
+        # 물체 윗면 높이(h)만큼 거리 보정한 값으로 잼 (판 기준으로 재면 높은 물체에선 3cm 가 실제보다 짧아짐)
+        r0, p = correct_height(y_to_r(end[1], table), h), end.copy()
+        for _ in range(1000):
+            if np.dot(p - c, d) <= 0:                                # 가운데까지 왔으면 가운데에서 멈춤
+                p = c.copy()
+                break
+            p = p - d * 2
+            if math.hypot((p[0] - end[0]) / px_per_cm(r0),
+                          correct_height(y_to_r(p[1], table), h) - r0) >= END_INSET_CM:
+                break
+        px, py = float(p[0]), float(p[1])
     else:
         px, py = obj['cx'], obj['cy']
-    r = correct_height(y_to_r(py, table), h_hint)
+    r_flat = y_to_r(py, table)
+    r = correct_height(r_flat, h)
     notes = []
+    if mid:
+        notes.append('긴 물체 전체가 보임' + (' (앞 보기로 합침)' if obj.get('far_view') else '') + ' → 긴 축 중간을 잡음'
+                     + (f' (높이 {h:.1f}cm 가정: {r_flat:.1f} → {r:.1f}cm)' if h_assumed else
+                        f' (잰 높이 {h:.1f}cm: {r_flat:.1f} → {r:.1f}cm)' if h > 0 else ''))
+    elif long_obj:
+        notes.append('한쪽 끝이 화면 밖 → 로봇 쪽 끝에서 %.0fcm 안쪽을 잡음' % END_INSET_CM)
+    anchored = False
+    if not long_obj:
+        # 둥근 물체: 거리 = 판에 닿는 로봇 쪽 끝 + 반폭. 화면 중심으로 재면 키 큰 물체 윗부분 때문에 멀게 나옴
+        # (12/11 구긴 종이: 아래 끝 18cm인데 중심으로 27.2cm, 폭 9cm → 건너뜀)
+        y_b = float(obj['bottom'])
+        if obj['touches_bottom']:
+            # 아래가 화면 밖으로 잘림: 윤곽을 타원으로 보고, 화면 맨 아래 줄의 폭(c)과 가장 넓은 줄의 폭(W)으로 잘린 끝을 짐작
+            #   (거의 안 잘렸으면 c 가 작아 화면 아래 끝 그대로, 많이 잘렸으면 그만큼 아래)
+            # 12/12: 높이로 보정하던 방식은 컵 14.2cm·비닐 13.4cm 로 너무 로봇 쪽이 나옴 (사용자 "너무 뒤") → 같은 규칙으로 통일
+            rows = mask.sum(axis=1)
+            top = int(np.nonzero(rows)[0].min())
+            k_cut = math.sqrt(max(0.0, 1 - (float(rows[-4:].max()) / max(float(rows.max()), 1)) ** 2))
+            y_c = top + (FRAME_H - 1 - top) / (1 + k_cut)           # 타원 중심 줄
+            y_b = max(float(FRAME_H - 1), min(2 * y_c - top, FRAME_H - 1 + CUT_MAX_PX))
+        r_bottom = y_to_r(y_b, table)
+        half = min(short_px / SIZE_PX_PER_CM / 2, HALF_MAX_CM)
+        r_round = r_bottom + half + ROUND_FWD_CM
+        if soft and (short_px / SIZE_PX_PER_CM / 2 > HALF_MAX_CM or cut_wide):
+            # 그리퍼보다 훨씬 큰 비닐봉지: 로봇 쪽 끝 + 반폭은 봉지 가장자리라 얇은 끝만 집힘 → 보이는 부분의 가운데를 집음
+            # (12/12 1번: 큰 봉지를 13.4cm 가장자리에서 집다 놓침. 가운데는 높이 2cm 로 보고 계산)
+            # 화면 아래로 절반 넘게 잘린 비닐도 같음: 안 보이는 쪽을 짐작하지 않고 보이는 부분을 집음
+            # (12/12: 화면 아래에 걸친 봉지를 11.9·11.6cm 로 짐작해 책상 위 3cm 에서 닿고 얇은 끝만 집힘)
+            r = correct_height(r_flat, DEFAULT_H['vinyl'])
+            notes.append(f'거리: 큰 비닐·반쯤 보이는 비닐 → 가장자리({r_round:.1f}cm) 대신 보이는 부분의 가운데 {r:.1f}cm')
+            py = float(r_to_y(r, table))
+        elif r_round < r_flat:
+            notes.append(f'거리: 중심 {r_flat:.1f}cm 대신 로봇 쪽 끝 {r_bottom:.1f}'
+                         + (f' (화면 아래로 {y_b - FRAME_H + 1:.0f}px 잘린 것으로 봄)' if obj['touches_bottom'] else '')
+                         + f' + 반폭 {half:.1f} + {ROUND_FWD_CM} = {r_round:.1f}cm')
+            r = r_round
+            py = float(r_to_y(r, table))     # 표시(빨간 점)와 옆 물체 검사를 실제로 잡는 자리에서 (예전엔 윤곽 중심에 그려 4~5cm 어긋나 보임)
+        else:
+            r = r_flat
+        if obj.get('name') == 'plastic':
+            # 둥근 플라스틱(컵): 어느 쪽으로 누웠는지에 따라 손가락 방향이 달라야 함 (컵 지름 방향으로 닫아야 쥐어짐)
+            #   - 로봇 쪽 가장자리가 곧으면 옆으로 누운 것(옆면이 로봇 쪽) → 가장자리에 직각으로 닫고, 가장자리에서 컵 반지름만큼 안쪽
+            #   - 가장자리가 둥글면 바닥·입구가 로봇 쪽 → 손목 90 (좌우로 닫음. 12/12 18.7cm 에서 성공한 방식)
+            #   - rot: 그렇게 닫았는데 물체 위에서 닿고 아무것도 안 잡혔으면 다음엔 90도 돌려서
+            edge = near_edge_line(mask, obj['cx'], table)
+            if edge is not None and edge[0] and abs(edge[1]) <= 60 and not rot:
+                _, alpha, r_e = edge
+                wrist_est = int(round(alpha)) % 180
+                r = r_e + CUP_HALF_CM / math.cos(math.radians(alpha))
+                notes.append(f'옆으로 누운 컵: 로봇 쪽 가장자리가 곧음 (책상 위에서 {alpha:.0f}도) → 손목 {wrist_est} 로 지름 방향을 잡음, '
+                             f'가장자리 {r_e:.1f}cm + {CUP_HALF_CM / math.cos(math.radians(alpha)):.1f}cm = {r:.1f}cm')
+                py = float(r_to_y(r, table))
+                anchored = True
+            elif rot:
+                wrist_est = 0
+                r = r_bottom + CUP_HALF_CM
+                notes.append(f'지난번에 손목 90 으로 못 잡음 → 손목 0 (앞뒤로 닫음), 로봇 쪽 끝 {r_bottom:.1f}cm + {CUP_HALF_CM}cm = {r:.1f}cm')
+                py = float(r_to_y(r, table))
+                anchored = True
+    else:
+        # 긴 물체: 잡을 점(px) 세로줄에서 물체의 로봇 쪽 가장자리가 보이면 (화면 아래로 안 잘림) 그 가장자리 기준으로 거리를 정함.
+        # 가장자리는 판에 닿아 있어 거리가 믿을 만함. 물체 윗면 위의 점은 높이만큼 멀게 계산됨
+        #   (12/12 옆으로 누운 두유팩: 가장자리 13.8cm 인데 21.6cm 로 계산 → 손가락 높이 차 3.2cm 로 '못 잡음')
+        side = abs(math.sin(math.radians(wrist_est - 90)))         # 1 = 손가락이 앞뒤로 닫힘, 0 = 좌우로 닫힘
+        cols = mask[:, max(0, int(px) - 12):int(px) + 13]
+        ys = np.nonzero(cols.any(axis=1))[0]
+        if len(ys) and ys.max() < FRAME_H - 3 and (soft or side > 0.7):
+            r_edge = y_to_r(float(ys.max()), table)
+            if soft:
+                # 비닐 (손목 90): 가장자리에서 3cm 안쪽. 좌우로 집으니 앞뒤 위치는 덜 중요하고, 가장자리만 피하면 됨
+                half = 3.0
+                notes.append(f'비닐: 로봇 쪽 가장자리 {r_edge:.1f}cm + {half:.1f}cm = {r_edge + half:.1f}cm')
+            else:
+                # 옆으로 누운 병·팩 (손가락이 앞뒤로 닫힘): 앞뒤 위치가 1cm만 틀려도 한 손가락이 물체 위에 내려앉음
+                # → 가까운 손가락이 가장자리 0.5cm 밖에 내려오게. 그리퍼가 기울면 두 손가락의 앞뒤 간격이 cos(기울기)만큼 줄어듦
+                dz_lim = ROLL_DZ_MAX if obj.get('name') == 'plastic' else None
+                half = (grip_gap(10) / 2 - 0.5) / side
+                tilt0 = plan_descent(r_edge + half, wrist_est, grip_gap(10), dz_lim)['tilt'] or 0
+                half = (grip_gap(10) / 2 * math.cos(math.radians(tilt0)) - 0.5) / side
+                notes.append(f'옆으로 누운 긴 물체: 로봇 쪽 가장자리 {r_edge:.1f}cm + {half:.1f}cm = {r_edge + half:.1f}cm '
+                             f'(가까운 손가락이 가장자리 밖에 내려오게)')
+            r = r_edge + half
+            py = float(r_to_y(r, table))
+            anchored = True
     # 너무 먼 긴 물체(병, 팩): 긴 축을 따라 로봇 쪽으로 옮겨서 끝부분을 잡음 (11/27 음료 팩, 11/30 병)
-    if r > R_MAX and ratio >= ELONGATED:
+    # 기울여 잡을 수 있으면 당기지 않고, 못 하면 기울여 잡을 수 있게 될 때까지만 당김
+    # (12/11: 무조건 16cm 까지 당기다 팩 끝을 잡음 / 손목 65 대각선 팩은 중간에서 높이 차 0.9cm 로 포기)
+    if long_obj and not anchored and not reachable(r):
         d = np.array([math.cos(math.radians(la)), math.sin(math.radians(la))])
         if d[1] < 0:
             d = -d
@@ -352,36 +710,44 @@ def plan_grasp(obj, base, table, h_hint=0.0, force=False, others=()):
             q = p + d * 5
             margin = GRIP_MARGIN_CM * px_per_cm(y_to_r(q[1], table))
             end = q + d * margin
-            if not (0 <= end[0] < FRAME_W and 0 <= end[1] < FRAME_H) or mask[int(end[1]), int(end[0])] == 0:
+            if end[1] >= FRAME_H or not inside(end):
                 break
             p = q
-            if correct_height(y_to_r(p[1], table), h_hint) <= R_MAX:
+            rp = correct_height(y_to_r(p[1], table), h)
+            if reachable(rp):
                 break
         if p[1] != py:
-            notes.append(f'긴 물체라 로봇 쪽 끝부분을 잡음 (y {py:.0f} → {p[1]:.0f})')
+            notes.append(f'두 손가락 수평으로 책상까지 내려갈 수 있게 로봇 쪽으로 당김 (y {py:.0f} → {p[1]:.0f}, '
+                         f'{r:.1f} → {correct_height(y_to_r(p[1], table), h):.1f}cm)')
         px, py = float(p[0]), float(p[1])
-        r = correct_height(y_to_r(py, table), h_hint)
+        r = correct_height(y_to_r(py, table), h)
     grasp_base = int(round(base - (px - FRAME_W / 2) / PX_PER_DEG))
-    wrist = int(round(90 + sa)) if ratio >= WRIST_RATIO else 90
-    wrist = max(0, min(180, wrist))
+    wrist = wrist_est
+    # 손가락이 닫히는 화면 방향과 그 직각 방향 (둥근 물체는 손목 90 = 화면 가로로 닫힘)
+    grip_dir, across = (sa, la) if long_obj and not soft else (float(wrist - 90), float(wrist))
     width = short_px / px_per_cm(r)
     close = CLOSE_NARROW if width < NARROW_CM else CLOSE_NORMAL
     # 벌리는 폭: 물체 폭 + 양쪽 여유, 단 옆 물체에 손가락이 닿지 않는 만큼까지만
-    cl = side_clearance(np.array([px, py]), sa, la, others, px_per_cm(r))
+    cl = side_clearance(np.array([px, py]), grip_dir, across, others, px_per_cm(r))
     room = 2 * (min(cl) - FINGER_CM - NEIGHBOR_SAFE_CM)          # 옆 물체 기준 최대 간격
-    gap = min(width + 2 * OPEN_MARGIN_CM, grip_gap(10), room)
+    # (force: 옆 물체와 가까워도 시도할 때는 벌림을 줄이지 않음. 줄이면 손가락이 물체 위에 내려앉아 못 잡음)
+    # 12/12: 물체 폭에 맞춰 벌리던 것을 항상 최대로 (옆 물체가 가까울 때만 줄임). 화면에 일부만 보이는 물체는 폭이 작게 재져서
+    #   큰 비닐봉지에 4.9·5.5cm 만 벌리고 내려가 봉지 위에 얹힘. 넓게 벌려서 손해 볼 것이 없음
+    gap = min(grip_gap(10), float('inf') if force else room)
     open_angle = max(10, min(170, grip_angle(gap)))
     if close - open_angle < 20:                                  # 너무 조금 닫히지 않게
         close = min(170, open_angle + 40)
-    if room < width + 2 * OPEN_MARGIN_CM:
+    if room < grip_gap(10) and not force:
         notes.append(f'옆 물체 때문에 덜 벌림 (양쪽 여유 {min(cl):.1f}cm → 간격 {gap:.1f}cm)')
     # 내려가는 방법: 수직(약 10~16cm), 아니면 손가락이 좌우로 닫힐 때만 기울여서 (arm_ik.descent_plan)
-    dp = plan_descent(r, wrist, gap)
+    # 옆으로 누운 플라스틱(병): 단면이 둥글어 기운 채로 지름을 가로질러 쥘 수 있음 → 높이 차 허용을 ROLL_DZ_MAX 까지
+    dz_max = ROLL_DZ_MAX if anchored and obj.get('name') == 'plastic' else None
+    dp = plan_descent(r, wrist, gap, dz_max)
     long_cm = long_px / px_per_cm(r)
-    grip_deg = sa                                                 # 손가락이 닫히는 화면 방향
+    grip_deg = grip_dir                                           # 손가락이 닫히는 화면 방향
     cl2 = side_clearance(np.array([px, py]), la, sa, others, px_per_cm(r))   # 긴 축 방향의 옆 물체
     room2 = 2 * (min(cl2) - FINGER_CM - NEIGHBOR_SAFE_CM)
-    if dp['mode'] is None and long_cm + 2 * MIN_MARGIN_CM <= min(grip_gap(10), room2):
+    if long_obj and not soft and dp['mode'] is None and long_cm + 2 * MIN_MARGIN_CM <= min(grip_gap(10), room2):
         # 짧은 변으로 잡으면 손가락이 앞뒤로 닫혀 기울기 때문에 못 잡음 → 긴 변이 그리퍼에 들어가면 긴 변으로
         w2 = max(0, min(180, int(round(90 + la))))
         g2 = min(long_cm + 2 * OPEN_MARGIN_CM, grip_gap(10), room2)
@@ -395,33 +761,48 @@ def plan_grasp(obj, base, table, h_hint=0.0, force=False, others=()):
             if close - open_angle < 20:
                 close = min(170, open_angle + 40)
     if dp['mode'] in ('tilt', 'tilt_var'):
-        notes.append(f"수직이 안 되는 거리 → 손가락이 좌우로 닫히게 {dp['tilt']}도 기울여 잡음 "
-                     f"(두 손가락 높이 차 {dp['dz']}cm)")
+        notes.append(f"수직이 안 되는 거리 → {dp['tilt']}도 기울여 잡음 (두 손가락 높이 차 {dp['dz']}cm"
+                     + (f', 둥근 병이라 {ROLL_DZ_MAX}cm 까지 허용' if dz_max and dp['dz'] > 1.5 else '') + ')')
     if dp['floor'] is not None and dp['floor'] > TABLE_Z + 0.5:
         notes.append(f"이 거리에서는 모델 높이 {dp['floor']}cm까지만 내려감 (책상 {TABLE_Z}) → 아주 납작한 물체는 놓칠 수 있음")
+    if obj.get('name') in CLOSE_BY_CLS and close < CLOSE_BY_CLS[obj['name']]:
+        notes.append(f"{obj['name']}: 닫기 {close} → {CLOSE_BY_CLS[obj['name']]} (더 꽉)")
+        close = CLOSE_BY_CLS[obj['name']]
+    # 넓이 판정용 폭: 병처럼 누운 원통은 가장 넓은 곳이 책상 위 (폭/2) 높이라 카메라에 가까워 넓게 보임 → 그만큼 줄임
+    # (12/11 페트병 6.6cm 로 재져 건너뜀. 높이 반영하면 약 5.3cm). 벌림 폭 계산은 그대로 (넉넉하게)
+    width_h = width / (1 + width / (2 * CAM_Z))
     skip = None
+    if width_h > MAX_WIDTH_CM:
+        # 12/12 사용자: 시험 물체는 전부 잡히는 크기로 재서 둠 → 폭으로는 건너뛰지 않고 최대로 벌려 시도
+        # (구긴 봉지·종이는 눌려서 잡힘. 폭 측정은 높이·원근 때문에 실제보다 크게 나오기 쉬움)
+        notes.append(f'폭 약 {width:.1f}cm로 재짐: 그리퍼(최대 약 6cm)보다 넓지만 최대로 벌려 시도')
     if dp['mode'] is None:
         skip = f'거리 {r:.1f}cm 손목 {wrist}: {dp["why"]}'
-    elif width > MAX_WIDTH_CM and not force:
-        skip = f'폭 약 {width:.1f}cm: 그리퍼(최대 약 6cm)보다 넓음 (--force로 무시)'
-    elif room < width + 2 * MIN_MARGIN_CM and not force:      # 옆 물체 때문에 손가락 들어갈 자리가 없음
+    elif room < min(width + 2 * MIN_MARGIN_CM, grip_gap(10)) and not force:   # 옆 물체 때문에 손가락 들어갈 자리가 없음
+        # 그리퍼는 최대 약 6cm 까지만 벌어지므로 그보다 넓게 재진 물체도 6cm 자리만 있으면 됨
+        # (12/12 사과팩: 양쪽 6.6cm 여유인데 폭 10.8cm 로 재져 '옆 물체와 너무 가까움')
         skip = f'옆 물체와 너무 가까움 (손가락이 들어갈 자리 부족, 여유 {min(cl):.1f}cm)'
     return {'base': grasp_base, 'r': round(r, 1), 'wrist': wrist, 'mode': dp['mode'], 'tilt': dp['tilt'],
             'open': open_angle, 'gap_cm': round(gap, 1),
             'clear_cm': [round(c, 1) if c != float('inf') else None for c in cl],
             'close': close, 'width_cm': round(width, 1),
             'long_deg': round(la), 'short_deg': round(sa), 'grip_deg': round(grip_deg), 'ratio': round(ratio, 2), 'point': (round(px), round(py)),
-            'h_hint': h_hint, 'skip': skip, 'notes': notes,
+            'h_hint': h_hint, 'h_used': round(float(h), 1), 'h_assumed': h_assumed, 'mid': bool(mid), 'dz_max': dz_max,
+            'skip': skip, 'notes': notes,
             'cls': obj.get('name'), 'conf': obj.get('conf'), 'shape': obj.get('shape', 'rule')}
 
 
-def choose_plan(objs, base, table, h_hint=0.0, force=False):
-    """가까운 물체부터 계획해 보고, 잡을 수 있는 첫 물체를 고름. 없으면 가장 가까운 물체의 계획(건너뛴 이유 포함)."""
+def choose_plan(objs, base, table, h_hint=0.0, force=False, first=None, rot=False):
+    """가까운 물체부터 계획해 보고, 잡을 수 있는 첫 물체를 고름. 없으면 맨 앞 물체의 계획(건너뛴 이유 포함).
+    first: 이 물체(가운데로 맞춘 목표)와 가장 가까운 물체를 맨 앞에 둠."""
     order = sorted(objs, key=lambda o: (o['bottom'], o['area']), reverse=True)
+    if first is not None and order:
+        f = min(order, key=lambda o: abs(o['cx'] - first['cx']) + abs(o['bottom'] - first['bottom']))
+        order = [f] + [o for o in order if o is not f]
     first = None
     for o in order:
         others = [q for q in objs if q is not o]
-        plan = plan_grasp(o, base, table, h_hint, force, others)
+        plan = plan_grasp(o, base, table, h_hint, force, others, rot=rot and o is order[0])
         if first is None:
             first = (o, plan)
         if plan['skip'] is None:
@@ -487,9 +868,9 @@ class Robot:
     def go(self, q, ms=None):
         if ms is None:
             jump = max(abs(a - b) for a, b in zip(q, self.cur)) if self.cur else 60
-            ms = max(600, int(jump * 25))
+            ms = max(400, int(jump * 15))                # 12/11 600/25 → 400/15 (속도 올림)
         self.cur = self.arm.write6(list(q), ms)
-        time.sleep(ms / 1000 + 0.4)
+        time.sleep(ms / 1000 + 0.2)
 
     def look(self, base, ms=None):
         self.go([base, *OBS, OBS_WRIST, OBS_GRIP], ms)
@@ -511,22 +892,34 @@ def clamp_base(b):
     return int(max(BASE_RANGE[0], min(BASE_RANGE[1], round(b))))
 
 
-def find_and_center(robot, ep, bases, try_no, keep=None):
+def find_and_center(robot, ep, bases, try_no, keep=None, rank=None, why=None):
     """둘러보며 가장 가까운 물체를 찾고 화면 가운데로 맞춤 → (base, 물체, 사진).
-    keep(물체, 1번 각도) → False면 그 물체는 무시 (run_wrist_task: 이미 수거 위치에 놓은 물체)."""
-    def objects_at(img, b):
-        return [o for o in find_objects(img) if keep is None or keep(o, b)]
-    best = None
+    keep(물체, 1번 각도) → False면 그 물체는 무시 (run_wrist_task: 이미 수거 위치에 놓은 물체).
+    rank(물체, 1번 각도) → 숫자, 작을수록 먼저 (run_wrist_task: 처음 보는 물체 0, 포기했던 물체는 실패 횟수). 같으면 가까운 물체.
+    why(물체, 1번 각도) → keep 이 뺀 이유 (출력용. 12/12 사용자: 건너뛴 병이 '물체 없음'으로 나와 인식이 안 된 줄 앎)."""
+    def objects_at(img, b, near_y=NEAR_Y):
+        return [o for o in find_objects(img, near_y) if keep is None or keep(o, b)]
+    shots = []
     for i, b in enumerate(bases):
-        img = robot.look(b, 1500 if i == 0 else None)
+        img = robot.look(b, 1000 if i == 0 else None)
         ep.save(f'try{try_no}_scan_b{b:03d}.jpg', img)
-        o = nearest(objects_at(img, b))
-        print(f'  1번 {b:3d}: ' + ('물체 없음' if o is None else describe(o)))
-        if o is not None and (best is None or o['bottom'] > best[1]['bottom']):
-            best = (b, o, img)
+        shots.append((b, img))
+    if hasattr(DETECTOR, 'prefill'):                 # Claude 인식: 둘러본 사진을 한 번에 물어봄
+        DETECTOR.prefill([s[1] for s in shots], [f'1번 {b}' for b, _ in shots])
+    def skipped_at(img, b):                          # keep 이 뺀 물체와 이유 (출력용)
+        return [(o, why(o, b)) for o in find_objects(img) if why is not None and why(o, b)]
+    best = pick_target(shots, objects_at, rank, skipped_at)
     if best is None:
         return None
     b, o, img = best
+
+    def match(nb):
+        """1번 nb 로 돌려 찍고, 돌린 만큼 옮겨진 자리 근처의 물체 → (사진, 물체) 또는 (사진, None)."""
+        img2 = robot.look(nb)
+        objs = objects_at(img2, nb, NEAR_Y_CENTER)
+        expect = o['cx'] + (nb - b) * PX_PER_DEG
+        q = min(objs, key=lambda q: abs(q['cx'] - expect) + abs(q['bottom'] - o['bottom'])) if objs else None
+        return img2, (q if q is not None and abs(q['cx'] - expect) <= MATCH_PX else None)
     for _ in range(CENTER_ITERS):
         dx = o['cx'] - FRAME_W / 2
         if abs(dx) <= CENTER_TOL_PX:
@@ -534,16 +927,52 @@ def find_and_center(robot, ep, bases, try_no, keep=None):
         nb = clamp_base(b - dx / PX_PER_DEG)
         if nb == b:
             break
-        expect = o['cx'] + (nb - b) * PX_PER_DEG
-        img = robot.look(nb)
-        objs = objects_at(img, nb)
-        if not objs:
+        img2, q = match(nb)
+        if q is None:                           # 반만 돌려서 다시 봄 (12/11: 팩이 화면 위를 크게 덮으면 seg 모델이 못 찾음)
+            half = clamp_base((b + nb) / 2)
+            if half not in (b, nb):
+                nb = half
+                img2, q = match(nb)
+        if q is None:
+            if not at_edge(o) and abs(o['cx'] - FRAME_W / 2) < 160:
+                # 가운데로 돌리면 모델이 못 찾지만 (12/12 투명 비닐: 화면 가운데에 크게 보이면 신뢰도 0.05 로도 검출 안 됨)
+                # 지금 화면에 물체 전체가 보이면 여기서 계획함. 잡을 때 1번 각도는 화면 위치로 계산하므로 가운데가 아니어도 됨
+                print(f'  가운데로 돌리면 못 찾음 → 지금 화면(물체 중심 x={o["cx"]:.0f})에서 계획')
+                return b, o, img
+            # 라운드를 버리지 않고 마지막으로 찾은 화면을 돌려줌. 부르는 쪽이 lost 를 보고 이 물체를 실패로 적어 다음 물체로 넘어감
             print('  가운데로 맞추다가 물체를 놓침')
-            return None
-        o = min(objs, key=lambda q: abs(q['cx'] - expect) + abs(q['bottom'] - o['bottom']))
-        b = nb
+            return b, dict(o, lost=True), img
+        img, o, b = img2, q, nb
         print(f'  1번 {b} 로 맞춤: 물체 중심 x={o["cx"]:.0f}')
     return b, o, img
+
+
+def pick_target(shots, objects_at, rank=None, skipped_at=None):
+    """둘러본 사진들 [(1번, 사진)]에서 고를 물체 → (1번, 물체, 사진) 또는 None.
+    순서: rank(실패 기록 등) 작은 것 → 화면 좌우 끝에 안 걸친 것 → 가까운(화면 아래) 것.
+    끝에 걸친 물체는 일부만 보여 위치가 틀리고 가운데로 돌리면 자주 놓침. 15도씩 돌리므로 옆 사진에 온전히 보이는
+    경우가 많음 (12/12: 끝에 걸친 요구르트병을 10라운드 쫓음)."""
+    def key(o, b):
+        return (rank(o, b) if rank else 0, at_edge(o), -o['bottom'], -o['area'])
+    best = None
+    for b, img in shots:
+        objs = objects_at(img, b)
+        o = min(objs, key=lambda q: key(q, b)) if objs else None
+        tags = []
+        if o is not None and at_edge(o):
+            tags.append('화면 끝에 걸침')
+        if o is not None and rank and rank(o, b) > 0:
+            tags.append('실패했던 물체')
+        if o is None and skipped_at is not None:     # 뺀 물체만 보이면 그 물체와 이유를 보여 줌
+            sk = skipped_at(img, b)
+            if sk:
+                so, reason = max(sk, key=lambda t: t[0]['bottom'])
+                print(f'  1번 {b:3d}: {describe(so)} → 고르지 않음: {reason}')
+                continue
+        print(f'  1번 {b:3d}: ' + ('물체 없음' if o is None else describe(o) + (f" ({', '.join(tags)})" if tags else '')))
+        if o is not None and (best is None or key(o, b) < key(best[1], best[0])):
+            best = (b, o, img)
+    return best
 
 
 class Episode:
@@ -565,23 +994,47 @@ class Episode:
                                 'tries': self.data['tries']}, ensure_ascii=False, default=str) + '\n')
 
 
+def stay_px(img_a, img_b):
+    """팔을 돌리기 전후 사진에서 같은 자리에 남은 물체 상자: 네 변이 움직인 최대 px 의 최솟값 (없으면 None).
+    그리퍼에 쥐인 물체는 카메라와 함께 움직여 제자리, 책상 위 물체는 돌린 만큼(120px 이상) 밀려남.
+    윤곽이 아니라 상자로 봄 (쥔 비닐이 화면을 가득 채우면 윤곽이 깨져 나옴). 작은 상자와 화면 맨 아래 띠는 뺌
+    (닫힌 그리퍼 끝이 물체로 검출됨. 12/12 확인 사진)."""
+    def boxes(img):
+        return [d[0] for d in DETECTOR(img, 0.25)
+                if (d[0][2] - d[0][0]) * (d[0][3] - d[0][1]) >= 0.03 * FRAME_W * FRAME_H and d[0][1] <= 420]
+    ba, bb = boxes(img_a), boxes(img_b)
+    return min((max(abs(u - v) for u, v in zip(p, q)) for p in ba for q in bb), default=None)
+
+
 def check_held(robot, res, ep, try_no):
-    """그리퍼 각도와 사진 두 장(팔을 10도 돌리기 전후)으로 잡혔는지 판단."""
-    stall = res['grip_real'] is not None and res['close'] - res['grip_real'] >= STALL_DEG
+    """들어올린 뒤 잡혔는지 판단.
+    ① 들어올린 뒤에도 그리퍼가 닫기 명령보다 HELD_DEG 넘게 덜 닫혀 있으면 쥐고 있음 → 팔을 움직이지 않고 바로 판정
+    ② 끝까지 닫혔으면 놓쳤거나 얇은 물체(비닐)를 쥔 것 → 팔을 10도 돌려 사진 두 장을 비교 (쥔 물체는 화면 제자리에 남음)
+    (12/12 이전: 닫는 순간 덜 닫혔으면 무조건 '잡힘' → 들어올리다 빠져도 놓으러 감. 매번 팔을 돌렸지만 비교는 거의 0 이 나옴)"""
+    close, grip, lift = res['close'], res['grip_real'], res.get('lift_real')
+    stall = grip is not None and close - grip >= STALL_DEG
+    chk = {'stall': stall, 'grip_real': grip, 'lift_real': lift}
+    if lift is not None and close - lift >= HELD_DEG:
+        return True, f'들어올린 뒤에도 그리퍼가 덜 닫혀 있음 (cmd {close}, 닫을 때 {grip}, 들어올린 뒤 {lift})', dict(chk, by='grip')
     q = list(robot.cur)
     a = robot.frame()
     q2 = list(q)
     q2[0] = q[0] + CHECK_ROT if q[0] + CHECK_ROT <= BASE_RANGE[1] else q[0] - CHECK_ROT
-    robot.go(q2, 900)
+    robot.go(q2, 500)
     b = robot.frame()
-    robot.go(q, 900)
+    robot.go(q, 500)
     ep.save(f'try{try_no}_check_a.jpg', a)
     ep.save(f'try{try_no}_check_b.jpg', b)
+    head = f'그리퍼가 끝까지 닫힘 (cmd {close}, 닫을 때 {grip}, 들어올린 뒤 {lift}) → 팔을 돌려 사진으로 확인: '
+    if isinstance(DETECTOR, YoloDetector):
+        d = stay_px(a, b)
+        ok = d is not None and d <= STAY_PX
+        why = head + ('제자리에 남은 물체 없음' if d is None else f'물체 상자가 {d}px 움직임') + \
+            (' = 얇은 물체를 쥐고 있음' if ok else ' = 빈손')
+        return ok, why, dict(chk, by='photo', stay_px=d)
     iou = hold_iou(a, b)
-    ok = stall or iou >= HOLD_IOU
-    why = f'그리퍼 cmd {res["close"]} real {res["grip_real"]} ({"덜 닫힘" if stall else "끝까지 닫힘"}), ' \
-          f'돌려도 제자리에 남은 물체 IoU {iou:.2f}'
-    return ok, why, {'stall': stall, 'iou': round(iou, 2)}
+    ok = iou >= HOLD_IOU
+    return ok, head + f'돌려도 제자리에 남은 물체 IoU {iou:.2f}', dict(chk, by='photo', iou=round(iou, 2))
 
 
 def run(args):
