@@ -74,7 +74,10 @@ GRIP_CATCH_DEG = 5    # 그리퍼가 명령의 이만큼 안까지 따라오면 
 # 12/13 책상 높이 실측 (tools/probe_table.py → table_floor.json): 모델 높이로 책상이 거리마다 -2.3 ~ -3.5 (코드는 -4 로 가정)
 #   → MIN_Z(-5) 까지 내려가면 책상을 1~2.5cm 밀어붙임. 표가 있으면 '책상 - FLOOR_MARGIN' 보다 낮게는 명령하지 않음
 TABLE_FLOOR_FILE = os.path.join(HERE, 'table_floor.json')
-FLOOR_MARGIN = 0.5    # 책상보다 이만큼 아래까지만 명령 (닿음 판정·납작한 물체용 여유. 서보 오차 약 2도)
+FLOOR_MARGIN = 0.2    # 책상보다 이만큼 아래까지만 명령 (12/13 0.5 → 0.2: 판을 누르면 로봇 몸통이 들리거나(고정이 떨어짐)
+                      #   붙어 있으면 관절 서보가 판을 밀며 드르륵. 판 높이를 실측했으니 눌러서 닿음을 확인할 필요 없음)
+GRIP_CLEAR = 0.3      # 그리퍼를 닫는 높이는 항상 '책상 + 이만큼' 이상 (12/13 빈 우드락 시험: 판 -0.5 에서 닫으면 손가락이 판에
+                      #   끌려 75도에서 막히고 몸통이 들림, 판 +0.14 에서는 끝까지 닫힘. 과자봉지 2번 실패도 같은 원인)
 
 
 class Unreachable(Exception):
@@ -265,10 +268,12 @@ def grasp(arm, b, r, w, close=GRIP_CLOSE, grip=True, allow_tilt=False, from_top=
         if floor > MIN_Z:
             log(f'이 거리에서는 모델 높이 {floor}cm까지만 내려갈 수 있음')
     tf = table_floor(r)
+    tdz, grip_min = 0, None
     if tf is not None:
         # 기울여 잡을 때 손목이 90이 아니면 낮은 손가락이 그리퍼 중심보다 dz/2 아래 → 그만큼 위에서 멈춤
         tdz = (p['dz'] or 0) / 2 if not from_top and mode in ('tilt', 'forced_tilt') and p.get('dz') else 0
         tfl = round(tf + tdz - FLOOR_MARGIN, 2)
+        grip_min = round(tf + tdz + GRIP_CLEAR, 2)
         if tfl > floor:
             log(f'책상 높이 {tf:.1f}cm (실측) → {tfl}cm 보다 낮게는 안 내려감')
             floor = tfl
@@ -330,9 +335,13 @@ def grasp(arm, b, r, w, close=GRIP_CLOSE, grip=True, allow_tilt=False, from_top=
     else:
         log(f'닿음: 모델 높이 {contact:.1f}cm')
         grip_z = contact + BACKOFF_Z            # 닿은 높이보다 조금 위
-        if grip_a4 is not None and grip_z > top:
-            grip_a4 = None                      # 방향 고정은 top 아래에서만 풀림 → 그 위에서 닿았으면 고정하지 않고 잡음
-            #   (12/12: 2.5cm 에서 닿고 2.8cm 를 166도 고정으로 가려다 '닿을 수 없는 위치' → 물체를 못 잡는 것으로 처리했음)
+    if grip_min is not None and grip_z < grip_min:
+        log(f'잡는 높이 {grip_z:.2f} → {grip_min}cm (책상 {tf:.2f} + {GRIP_CLEAR}: 손가락이 판에 끌리지 않게)')
+        grip_z = grip_min
+    if grip_a4 is not None and grip_z > top:
+        grip_a4 = None                          # 방향 고정은 top 아래에서만 풀림 → 그 위에서 닿았으면 고정하지 않고 잡음
+        #   (12/12: 2.5cm 에서 닿고 2.8cm 를 166도 고정으로 가려다 '닿을 수 없는 위치' → 물체를 못 잡는 것으로 처리했음)
+    if abs(grip_z - z) > 1e-6:
         move(arm, b, r, grip_z, w, open_angle, 200, grip_a4)
 
     res = {'base': b, 'r': r, 'wrist': w, 'mode': mode, 'open': open_angle, 'close': close, 'contact_z': contact, 'grip_z': grip_z,

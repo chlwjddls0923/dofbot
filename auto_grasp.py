@@ -657,7 +657,9 @@ def plan_grasp(obj, base, table, h_hint=0.0, force=False, others=(), rot=False):
         r_bottom = y_to_r(y_b, table)
         half = min(short_px / SIZE_PX_PER_CM / 2, HALF_MAX_CM)
         r_round = r_bottom + half + ROUND_FWD_CM
-        if soft and (short_px / SIZE_PX_PER_CM / 2 > HALF_MAX_CM or cut_wide):
+        # 12/13: 비닐은 크기와 상관없이 보이는 부분의 가운데. 과자봉지(폭 8.5cm, 기준 8.6 에 0.1 모자람)가 앞뒤로 길어서
+        #   '로봇 쪽 끝 + 반폭(짧은 변 기준)' = 17.5cm 가장자리를 집다 2번 놓침. 사용자 표시 자리는 약 21.5~22.9cm (가운데 20.2)
+        if soft:
             # 그리퍼보다 훨씬 큰 비닐봉지: 로봇 쪽 끝 + 반폭은 봉지 가장자리라 얇은 끝만 집힘 → 보이는 부분의 가운데를 집음
             # (12/12 1번: 큰 봉지를 13.4cm 가장자리에서 집다 놓침. 가운데는 높이 2cm 로 보고 계산)
             # 화면 아래로 절반 넘게 잘린 비닐도 같음: 안 보이는 쪽을 짐작하지 않고 보이는 부분을 집음
