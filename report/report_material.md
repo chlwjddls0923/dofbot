@@ -48,6 +48,9 @@
   - `capture_sweep.py`: 팔이 정해진 관찰 자세들을 돌며 손목 카메라로 찍음 (물건 배치를 바꿔 가며 여러 세션)
   - 영상 촬영 후 프레임 추출 (`frames_from_video.py`), 물건 하나짜리 세션(비닐·새우깡·봉투 12/12)
 - 라벨링: SAM 예비 마스크 → 수작업 다각형 200장 → 모델 예비 라벨 + 사람 검수·자동 규칙 수정 (`prelabel_*.py`, `fix_*.json`)
+  - 라벨링 도구 (12/13 사용자 설명): 처음에는 **labelImg** (https://github.com/HumanSignal/labelImg) 로 했으나, 축에 맞춘 직사각형 상자만 그릴 수 있고 상자의 방향을 돌릴 수 없어 비스듬히 놓인 물체의 모양·방향을 담지 못함
+    → **X-AnyLabeling** (https://github.com/CVHub520/X-AnyLabeling) 의 **Segment Anything 2.1 (Base)** 로 물체 윤곽(다각형)을 땀
+  - 윤곽이 필요한 이유: 잡기 계획이 윤곽에서 긴 변 방향·폭·가운데를 계산함 (직사각형 상자로는 손목 방향을 정할 수 없음)
 - 형식: YOLO segmentation (이미지 jpg 640×480 + 물체마다 `종류 x1 y1 x2 y2 ...` 정규화 다각형 txt), `data.yaml`
 - 양: `dataset_seg_v5d` **3,791장 (train 2,919 / val 499 / test 373)** — `train/label/records/video_1212vm_labels.md`
   - [채울 것] 종류별 마스크 수 (object_counts 기록에서)
