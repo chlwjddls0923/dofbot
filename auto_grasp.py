@@ -110,6 +110,8 @@ SIZE_PX_PER_CM = 40.0
 HALF_MAX_CM = 4.3
 EDGE_STRAIGHT_PX = 15        # 물체의 로봇 쪽 가장자리(열마다 가장 아래 픽셀)에 직선을 맞췄을 때 어긋남이 이보다 작으면 '곧은 가장자리'
                              # (12/12 컵 사진 7장: 옆으로 누운 컵 9px, 바닥·입구가 로봇 쪽인 컵 24~49px)
+CUP_CENTER = True            # 12/13: 둥근 플라스틱(컵)은 보이는 몸통 가운데를 잡음 (사용자 표시). False 면 예전 규칙
+CUP_TOP_H = 6.0              # 누운 컵 윗면 높이 (지름 약 6cm)
 CUP_HALF_CM = 3.0            # 옆으로 누운 컵: 곧은 가장자리에서 이만큼 안쪽이 컵의 축 (지름 약 6cm)
 CUT_MAX_PX = 50              # 화면 아래로 잘린 양을 이만큼(약 2cm)까지만 인정 (타원 짐작이 크게 나올 때. 12/12 종이 뭉치 72px → 12.9cm,
                              # 14.2cm 에서 성공했던 물체)
@@ -695,6 +697,15 @@ def plan_grasp(obj, base, table, h_hint=0.0, force=False, others=(), rot=False):
                 notes.append(f'지난번에 손목 90 으로 못 잡음 → 손목 0 (앞뒤로 닫음), 로봇 쪽 끝 {r_bottom:.1f}cm + {CUP_HALF_CM}cm = {r:.1f}cm')
                 py = float(r_to_y(r, table))
                 anchored = True
+        if obj.get('name') == 'plastic' and CUP_CENTER:
+            # 12/13 사용자 표시 (컵 사진 4장, 노란 점): 컵은 보이는 몸통의 가운데를 잡아야 함.
+            #   예전 규칙(로봇 쪽 가장자리 + 반폭 또는 + 3cm)은 빨간 점이 컵 앞쪽 가장자리 근처 → 손가락이 컵 앞에서 닫혀 빈손 3번
+            #   윤곽 무게중심은 누운 컵 윗면(판 위 약 지름 높이)의 점 → 그 높이로 보정한 거리가 컵 축 바로 위. 손목은 위에서 정한 대로
+            r_c = correct_height(r_flat, CUP_TOP_H)
+            notes.append(f'컵: 보이는 몸통 가운데 (윗면 높이 {CUP_TOP_H}cm 로 보정 {r_flat:.1f} → {r_c:.1f}cm, 예전 규칙 {r:.1f}cm)')
+            r = r_c
+            py = float(r_to_y(r, table))
+            anchored = True
     else:
         # 긴 물체: 잡을 점(px) 세로줄에서 물체의 로봇 쪽 가장자리가 보이면 (화면 아래로 안 잘림) 그 가장자리 기준으로 거리를 정함.
         # 가장자리는 판에 닿아 있어 거리가 믿을 만함. 물체 윗면 위의 점은 높이만큼 멀게 계산됨
