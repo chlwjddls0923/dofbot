@@ -158,11 +158,13 @@ def finger_drop(g):
     return pts[-1][1]
 
 
-def close_grip(arm, q5, close, log=print, hold=None):
+def close_grip(arm, q5, close, log=print, hold=None, settle_hold=None):
     """그리퍼를 닫으면서 0.04초마다 각도를 읽어, 물체에 걸려 GRIP_STALL_S 동안 거의 안 움직이면
     바로 명령을 (걸린 각도 + hold) 로 낮춤. 끝까지 밀며 서보가 최대 힘으로 버티는 시간을 1~1.5초 → 약 0.15초로.
     q5: 1~5번 관절 각도 (지금 자세 그대로, joints5 또는 read6()[:5])
     돌려줌: (보낸 첫 명령, 닫는 중 걸린 각도 또는 None, 멈춘 뒤 각도, 최종 명령값, 기록)"""
+    if hold is None and settle_hold is not None:
+        hold = settle_hold + 3              # 12/13 단단한 물체: 처음부터 +15 로 밀면 멈출 때까지 소리 (142329 세운 야구르트) → 조금만
     hold = HOLD_EXTRA if hold is None else hold
     g_start = arm.read_joint(6)
     # 덜 벌린 채(옆 물체) 닫을 때도 같은 속도(활짝 10 → 170 을 0.8초)로 닫히게 시간을 줄임
@@ -215,6 +217,12 @@ def close_grip(arm, q5, close, log=print, hold=None):
             break                                              # 이만큼 안 움직이면 멈춘 것
     if stalled is not None and final > int(stalled + hold):
         log(f'눌리는 물체라 따라 닫음: 명령 → {final}, 그리퍼 {g0}')
+    # 12/13 run_20261213_135034 컵: 132 에서 걸림 → 명령 147, 멈춘 뒤 139 → 단단한 컵을 8도 계속 밀어 소리 (사용자).
+    #   단단한 물체(settle_hold 지정)는 멈춘 뒤 (멈춘 각도 + settle_hold) 로 명령을 낮춤
+    if settle_hold is not None and stalled is not None and g0 is not None and final > g0 + settle_hold:
+        final = int(g0 + settle_hold)
+        arm.write6([*q5, final], 100)
+        log(f'단단한 물체: 멈춘 각도 {g0} + {settle_hold} = 명령 {final} 로 낮춤 (소리 줄이기)')
     return cmd, stalled, g0, final, hist
 
 
@@ -252,7 +260,7 @@ def plan_vertical(r):
 
 
 def grasp(arm, b, r, w, close=GRIP_CLOSE, grip=True, allow_tilt=False, from_top=False, safe=False,
-          open_angle=GRIP_OPEN, gap_cm=GAP_CM, known_top=None, log=print, recheck=None, dz_max=None):
+          open_angle=GRIP_OPEN, gap_cm=GAP_CM, known_top=None, log=print, recheck=None, dz_max=None, grip_up=0.0, settle_hold=None):
     """물체 위로 가서 닿을 때까지 내려간 뒤 잡고 들어올림.
 
     from_top: 8cm부터 닿는지 확인하며 내려가고, 그리퍼는 높이마다 수직에 가장 가까운 각도 (11/30 과자 상자)
@@ -290,7 +298,9 @@ def grasp(arm, b, r, w, close=GRIP_CLOSE, grip=True, allow_tilt=False, from_top=
         # 기울여 잡을 때 손목이 90이 아니면 낮은 손가락이 그리퍼 중심보다 dz/2 아래 → 그만큼 위에서 멈춤
         tdz = (p['dz'] or 0) / 2 if not from_top and mode in ('tilt', 'forced_tilt') and p.get('dz') else 0
         drop = finger_drop(close) - finger_drop(open_angle)   # 벌린 각도 → 닫기 명령까지 손끝이 내려오는 양
-        grip_min = round(tf + tdz + GRIP_CLEAR + drop, 2)      # 다 닫혀도 손끝이 판 + GRIP_CLEAR 에서 멈춤
+        grip_min = round(tf + tdz + GRIP_CLEAR + drop + grip_up, 2)   # 다 닫혀도 손끝이 판 + GRIP_CLEAR 에서 멈춤 (+ 누운 컵은 grip_up)
+        if grip_up:
+            log(f'누운 컵: {grip_up}cm 높여 잡음 (손끝이 컵 가운데 높이보다 조금 위에서 닿게)')
         # 12/13: 판을 눌러서 닿음을 확인하지 않음. 바닥 한계 = 판 + GRIP_CLEAR (예전: 판 - FLOOR_MARGIN)
         #   우드락 닫기 시험(results/foam_test_20261213_124650.json, 같은 잡는 높이 -3.04):
         #   ① 판을 눌러 '닿음'으로 본 뒤 0.46cm 올려 닫음 → 88도에서 걸려 갈리는 소리 (사용자 확인)
@@ -375,10 +385,11 @@ def grasp(arm, b, r, w, close=GRIP_CLOSE, grip=True, allow_tilt=False, from_top=
         return res
     # 닫는 동안 그리퍼를 계속 읽어 물체에 걸리면 바로 명령을 낮춤 (close_grip). 눌리는 물체(비닐·종이)는
     # 낮춘 명령 안에서 조금 더 닫히므로 멈출 때까지 본 뒤 들어올림 (12/12 과자 봉지: 덜 쥔 채로 들어올리다 놓침)
-    cmd, stalled, g0, close, hist = close_grip(arm, joints5(b, r, grip_z, w, grip_a4), close, log)
+    cmd, stalled, g0, close, hist = close_grip(arm, joints5(b, r, grip_z, w, grip_a4), close, log, settle_hold=settle_hold)
     log(f'닫기: 그리퍼 cmd={cmd[5]}' + (f' 걸림 {stalled}' if stalled is not None else ' 끝까지 닫힘')
         + f' → 멈춘 뒤 {g0} (명령 {close})')
     res['grip_real'] = g0
+    res['settle'] = bool(settle_hold is not None and stalled is not None)
     res['close_cmd'] = cmd[5]
     res['grip_stall'] = stalled
     res['grip_trace'] = hist
@@ -394,6 +405,56 @@ def grasp(arm, b, r, w, close=GRIP_CLOSE, grip=True, allow_tilt=False, from_top=
         f.write(json.dumps({'time': time.time(), 'base': b, 'r': r, 'wrist': w,
                             'contact_z': contact, 'grip_z': grip_z}) + '\n')
     return res
+
+
+STAND_BACK_CM = 3.5      # 목 높이에서 이만큼 뒤(로봇 쪽)에서 앞으로 밀고 들어감
+STAND_TIP_PAST = 0.5     # 다 닫힌 손끝이 병 축보다 이만큼 앞
+STAND_TIP_BELOW = 0.5    # 다 닫힌 손끝이 목 가운데보다 이만큼 아래 (손가락 안쪽 면이 목을 감쌈)
+STAND_CONTACT_G = 154    # 목 지름 2.3cm 에 닿는 그리퍼 각도 (GRIP_GAP 표: 157 → 2.0cm)
+SIDE_A4S = (150, 145, 155, 140, 135)   # 그리퍼 방향 (180 = 수직 아래). 이 높이·거리에서 되는 것 중 앞쪽부터
+
+
+def grasp_side(arm, b, r_axis, neck_h, close=165, log=print, settle_hold=None):
+    """12/13 사용자: 세운 병은 조금 뒤에서 목을 옆으로 잡아야 함 (위에서 내려가면 그리퍼에 걸려 넘어짐).
+    그리퍼를 앞으로 기울인 채(손끝이 앞 아래) 목 높이에서 병 뒤 STAND_BACK_CM 부터 앞으로 밀고 들어가 좌우로 닫음.
+    닫힐 때 손끝은 그리퍼 방향으로 finger_drop 만큼 나아가므로 벌린 손끝은 그만큼 뒤·위에 둠."""
+    drop = finger_drop(STAND_CONTACT_G)
+    found = None
+    # 이 팔은 손끝 방향을 고정하면 닿는 범위가 좁음 (12/13 계산: 판 위 6~9cm 에서 수직에서 25~45도만) →
+    # 잡는 자세를 먼저 정하고, 뒤에서 들어가는 자세는 방향 ±5도·뒤 거리 3.0~1.5cm 중 되는 것, 들어올리기는 방향 자유
+    for a4 in SIDE_A4S:
+        down, fwd = -math.cos(math.radians(a4)), math.sin(math.radians(a4))
+        r_c, h_c = r_axis + STAND_TIP_PAST, neck_h - STAND_TIP_BELOW          # 다 닫힌 손끝 (판 위 높이)
+        r_o, h_o = r_c - drop * fwd, h_c + drop * down                       # 벌린 손끝
+        z_o = table_floor(r_o) + h_o
+        if ik_fixed(r_o, z_o, a4) is None or ik(r_o, z_o + 5.0) is None:
+            continue
+        for back in (3.0, 2.5, 2.0, 1.5):
+            r_s = r_o - back
+            z_s = table_floor(r_s) + h_o
+            a4s = next((a for a in (a4, a4 + 5, a4 - 5) if ik_fixed(r_s, z_s, a) is not None), None)
+            if a4s is not None:
+                found = (a4, r_o, z_o, h_o, h_c, r_s, z_s, a4s, back)
+                break
+        if found:
+            break
+    if found is None:
+        raise Unreachable(f'세운 병 옆으로 잡기: 닿을 수 없음 (축 {r_axis:.1f}cm, 목 {neck_h}cm)')
+    a4, r_o, z_o, h_o, h_c, r_s, z_s, a4s, back = found
+    log(f'세운 병: 그리퍼 {a4}도, 축 {r_axis:.1f}cm · 목 {neck_h}cm → 뒤 {back}cm({r_s:.1f}cm, {a4s}도) 에서 {r_o:.1f}cm 로 밀고 들어감 '
+        f'(벌린 손끝 판 위 {h_o:.1f}cm, 닫힌 손끝 약 {h_c:.1f}cm)')
+    w = 90
+    move(arm, b, r_s, z_s, w, GRIP_OPEN, 1000, a4s)
+    move(arm, b, r_o, z_o, w, GRIP_OPEN, 1000, a4)
+    cmd, stalled, g0, final, hist = close_grip(arm, joints5(b, r_o, z_o, w, a4), close, log, settle_hold=settle_hold)
+    log(f'닫기: 그리퍼 cmd={cmd[5]}' + (f' 걸림 {stalled}' if stalled is not None else ' 끝까지 닫힘')
+        + f' → 멈춘 뒤 {g0} (명령 {final})')
+    lcmd, real = move(arm, b, r_o, z_o + 5.0, w, final, 900)
+    log(f'들어올림: real={real}')
+    return {'base': b, 'r': round(r_o, 2), 'wrist': w, 'mode': 'side', 'open': GRIP_OPEN, 'close': final,
+            'settle': bool(settle_hold is not None and stalled is not None),
+            'contact_z': None, 'grip_z': z_o, 'a4': a4, 'grip_real': g0, 'close_cmd': cmd[5], 'grip_stall': stalled,
+            'grip_trace': hist, 'lifted': lcmd, 'lift_real': real[5]}
 
 
 def release(arm, res, log=print):

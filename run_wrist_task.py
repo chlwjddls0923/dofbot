@@ -62,6 +62,7 @@ SKIP_CLS = set()
 # Task 1 에는 초코파이(other)가 없음 (사용자 12/13). 모델이 other 로 보는 것은 대부분 접은 비닐 → 비닐로 처리
 #   (세로 비닐 13개 중 놓친 4개 중 2개가 other, train/label/records/pose_check_v5d.md; other 를 비닐로 치면 val 정답 309 → 311)
 TASK1_NAME_MAP = {'other': 'vinyl'}
+RIGID_SETTLE_HOLD = 5   # 12/13 플라스틱(단단함)은 멈춘 각도 + 5 로만 쥠 (컵 소리)
 TASK2_CONF = 0.25             # --task2: 학습 안 한 물체는 확신도가 낮게 나옴 (12/13 초록 상자 0.38, 페트병·빨간 봉지는 0.5 이상)
 
 
@@ -314,9 +315,15 @@ def run(args):
                 replan.append(p2)
                 return p2
             try:
-                res = grasp(robot.arm, plan['base'], plan['r'], plan['wrist'], plan['close'], safe=True,
+                if plan.get('stand'):
+                    from grasp import grasp_side
+                    res = grasp_side(robot.arm, plan['base'], plan['stand']['r_axis'], plan['stand']['neck_h'],
+                                     log=lambda s: print('  ' + s), settle_hold=RIGID_SETTLE_HOLD)
+                else:
+                  res = grasp(robot.arm, plan['base'], plan['r'], plan['wrist'], plan['close'], safe=True,
                             open_angle=plan['open'], gap_cm=plan['gap_cm'], log=lambda s: print('  ' + s), recheck=recheck,
-                            dz_max=plan.get('dz_max'))
+                            dz_max=plan.get('dz_max'), grip_up=plan.get('grip_up', 0.0),
+                            settle_hold=RIGID_SETTLE_HOLD if cls == 'plastic' else None)
             except Unreachable as e:
                 print('  ' + str(e) + f' → {NEVER_RECHECK_ROUNDS}라운드 동안 건너뜀')
                 s = spots.fail(yolo_cls, xy, MAX_TRY)

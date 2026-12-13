@@ -89,6 +89,7 @@ ROUND_FWD_CM = 0.15          # 둥근 물체(구긴 종이·비닐)는 '아래 �
                              # 12/12 사용자: "너무 로봇 쪽을 잡았어, 조금 더 앞을" → 1.5. 이어서 "너무 앞, 그 변화의 10%만" → 0.15
                              # (아래 끝이 그림자·불룩한 앞면 때문에 실제보다 가깝게 재지는 것으로 추정). 눈으로 보고 조정
 STALL_DEG = 4                # 닫는 순간 닫기 명령보다 이만큼 덜 닫히면 무언가 닿음 (기록용)
+SQUEEZE_DEG = 12             # 12/13 단단한 물체(멈춘 각도 + 5 로 쥠)는 명령과 실제 차이가 작아 HELD_DEG 로 못 가림 → 그리퍼만 이만큼 더 닫아 봄
 HELD_DEG = 4                 # 들어올린 뒤에도 닫기 명령보다 이만큼 덜 닫혀 있으면 쥐고 있음 (빈손이면 명령값 -1 정도까지 닫힘)
 STAY_PX = 50                 # 팔을 돌려도 물체 상자의 네 변이 이만큼 안으로 그대로면 그리퍼에 쥐인 물체
                              # (12/12 사진 25쌍: 쥔 물체 2~39px, 책상에 남은 물체 124px 이상)
@@ -111,7 +112,21 @@ HALF_MAX_CM = 4.3
 EDGE_STRAIGHT_PX = 15        # 물체의 로봇 쪽 가장자리(열마다 가장 아래 픽셀)에 직선을 맞췄을 때 어긋남이 이보다 작으면 '곧은 가장자리'
                              # (12/12 컵 사진 7장: 옆으로 누운 컵 9px, 바닥·입구가 로봇 쪽인 컵 24~49px)
 CUP_CENTER = True            # 12/13: 둥근 플라스틱(컵)은 보이는 몸통 가운데를 잡음 (사용자 표시). False 면 예전 규칙
-CUP_TOP_H = 6.0              # 누운 컵 윗면 높이 (지름 약 6cm)
+CUP_AXIS_RATIO = 1.4         # 컵 윤곽의 긴 변/짧은 변이 이 이상이면 짧은 변 방향으로 닫음. 12/13 1.05 → 1.4:
+                             #   위에서 비스듬히 보면 누운 컵 앞뒤가 길게 비쳐 1.2~1.3 (거의 정사각형) → 손목 90 으로 길이 방향을 잡음 (135626, 보정 2번)
+CUP_GRIP_UP = 1.0            # 12/13 사용자: 2.0 은 높아서 헛잡음(134721) → 1cm 낮춤. 닫히며 손끝이 약 3cm 내려옴
+                             #   (12/13 1번 시도: 지름 방향으로 닫았는데 145(간격 2.7cm)까지 닫히며 빠짐). 높이면 손끝이 가운데보다 조금 위에서 닿음
+CUP_R = 2.5                  # 누운 컵 반지름 (사용자 실측 지름 5cm)
+CUP_FAR_EDGE = True          # 12/13: 손가락이 앞뒤로 닫히는 누운 컵은 사각형 먼 쪽 변(컵 뒤쪽 윤곽)에서 축 거리를 계산
+CUP_REACH_ADD = 0.3          # 팔이 모델보다 0.2~0.5cm 덜 나감 (12/13 자 실측 13.73→13.5, 14.48→14) → 컵은 이만큼 더 멀리
+STAND_SIDE = True            # 12/13 사용자: 세운 병은 바로 위에서 내려오면 그리퍼에 걸려 넘어짐 → 조금 뒤에서 목을 옆으로 잡음
+STAND_R = 1.8                # 세운 야구르트 몸통 반지름 (사용자 실측 지름 3.6cm, 높이 8, 목 높이 5.5, 목 지름 2.3)
+STAND_NECK_H = 5.5           # 판에서 목 가운데까지 (cm)
+STAND_REACH_ADD = 0.3        # 팔이 모델보다 0.2~0.5cm 덜 나감
+STAND_SA_MAX = 30            # 긴 물체로 보여도 긴 축이 앞뒤(±30도)면 세운 병으로 봄 (멀리 세운 병은 앞뒤로 길게 찍힘, 141523)
+CUP_CENTER_H = 4.0           # 12/13 놓아서 잰 값(results/place_calib): 보이는 윤곽 무게중심은 판 위 약 4cm 높이의 점으로 보면 맞음
+                             #   (누운 컵 16cm → 16.0, 18cm → 17.9, 세운 야구르트 약 21.6 → 21.2). 5.3 이면 1.5~2cm 앞을 잡음
+CUP_TOP_H = 5.3              # 누운 컵 윗면 높이 (12/13 사용자 실측: 지름 가로 5, 세로 5.3cm)
 CUP_HALF_CM = 3.0            # 옆으로 누운 컵: 곧은 가장자리에서 이만큼 안쪽이 컵의 축 (지름 약 6cm)
 CUT_MAX_PX = 50              # 화면 아래로 잘린 양을 이만큼(약 2cm)까지만 인정 (타원 짐작이 크게 나올 때. 12/12 종이 뭉치 72px → 12.9cm,
                              # 14.2cm 에서 성공했던 물체)
@@ -683,7 +698,9 @@ def plan_grasp(obj, base, table, h_hint=0.0, force=False, others=(), rot=False):
             #   - 가장자리가 둥글면 바닥·입구가 로봇 쪽 → 손목 90 (좌우로 닫음. 12/12 18.7cm 에서 성공한 방식)
             #   - rot: 그렇게 닫았는데 물체 위에서 닿고 아무것도 안 잡혔으면 다음엔 90도 돌려서
             edge = near_edge_line(mask, obj['cx'], table)
+            cup_edge = False
             if edge is not None and edge[0] and abs(edge[1]) <= 60 and not rot:
+                cup_edge = True     # 12/13 보정 2번: 이 규칙(가장자리 + 3.0/cos)이 18.1cm (실제 18.0), 손목도 지름 방향 → 그대로 씀
                 _, alpha, r_e = edge
                 wrist_est = int(round(alpha)) % 180
                 r = r_e + CUP_HALF_CM / math.cos(math.radians(alpha))
@@ -698,11 +715,40 @@ def plan_grasp(obj, base, table, h_hint=0.0, force=False, others=(), rot=False):
                 py = float(r_to_y(r, table))
                 anchored = True
         if obj.get('name') == 'plastic' and CUP_CENTER:
+            # 12/13 컵 시험(run_20261213_134213): 가장자리가 곧게 안 잡히면 손목 90 → 손가락이 컵 긴 방향(입구~바닥 8.5cm)으로 닫혀 2번 빈손.
+            #   사용자: "파란색(하늘색) 사각형을 따라 잡아야" → 사각형 짧은 변 방향(컵 지름 방향)으로 닫음. 거의 정사각형(선 컵)이면 90 그대로
+            if not rot and not cup_edge and ratio >= CUP_AXIS_RATIO:   # 곧은 가장자리가 보이면 그 방향이 더 정확 (보정 2번)
+                wrist_est = max(0, min(180, int(round(90 + sa))))
+                notes.append(f'컵: 하늘색 사각형 짧은 변 방향으로 닫음 (손목 {wrist_est}, 긴 변/짧은 변 {ratio:.2f})')
             # 12/13 사용자 표시 (컵 사진 4장, 노란 점): 컵은 보이는 몸통의 가운데를 잡아야 함.
             #   예전 규칙(로봇 쪽 가장자리 + 반폭 또는 + 3cm)은 빨간 점이 컵 앞쪽 가장자리 근처 → 손가락이 컵 앞에서 닫혀 빈손 3번
             #   윤곽 무게중심은 누운 컵 윗면(판 위 약 지름 높이)의 점 → 그 높이로 보정한 거리가 컵 축 바로 위. 손목은 위에서 정한 대로
             r_c = correct_height(r_flat, CUP_TOP_H)
-            notes.append(f'컵: 보이는 몸통 가운데 (윗면 높이 {CUP_TOP_H}cm 로 보정 {r_flat:.1f} → {r_c:.1f}cm, 예전 규칙 {r:.1f}cm)')
+            note_c = f'컵: 보이는 몸통 가운데 (윗면 높이 {CUP_TOP_H}cm 로 보정 {r_flat:.1f} → {r_c:.1f}cm, 예전 규칙 {r:.1f}cm)'
+            # 12/13 run_20261213_135034: 위 방식은 사각형 가운데 화소(컵 앞쪽 윗비탈, 약 11.9cm·높이 4.7cm)를 잡을 자리로 써서
+            #   축(13.2cm)보다 약 1.8cm 앞 → 한 손가락은 몸통 가운데, 다른 손가락은 컵 밖 앞쪽 (사용자 관찰).
+            #   먼 쪽 변 = 카메라에서 컵 뒤쪽 윗면을 스치는 선 → 판에 닿는 점 rf 에서 거리 CUP_R 인 원의 중심(축)을 계산.
+            #   앞쪽은 화면 아래로 잘려도 먼 쪽 변은 보임
+            side_c = abs(math.sin(math.radians(wrist_est - 90)))      # 1 = 손가락이 앞뒤로 닫힘
+            if cup_edge:
+                pass
+            elif CUP_FAR_EDGE and side_c > 0.7 and obj['touches_bottom']:   # 앞쪽이 잘린 가까운 컵만 (보정 1번 14cm → 13.9). 먼 컵은 먼 쪽 변이 표 밖
+                cols = mask[:, max(0, int(px) - 12):int(px) + 13]
+                ys_c = np.nonzero(cols.any(axis=1))[0]
+                if len(ys_c) and ys_c.min() > 3:
+                    rf = y_to_r(float(ys_c.min()), table)
+                    L = math.hypot(rf - CAM_R, CAM_Z)
+                    r_axis = CAM_R + ((rf - CAM_R) * (CAM_Z - CUP_R) - CUP_R * L) / CAM_Z
+                    note_c = (f'컵: 먼 쪽 변(y {int(ys_c.min())} → 판 {rf:.1f}cm)에서 반지름 {CUP_R}cm 원의 중심 {r_axis:.1f}cm'
+                              f' + 팔 보정 {CUP_REACH_ADD} = {r_axis + CUP_REACH_ADD:.1f}cm (예전: 가운데 윗면 보정 {r_c:.1f}cm)')
+                    r_c = r_axis + CUP_REACH_ADD
+            if not cup_edge and r_c == correct_height(r_flat, CUP_TOP_H):
+                r_c = correct_height(r_flat, CUP_CENTER_H)
+                note_c = f'컵: 보이는 윤곽 무게중심을 판 위 {CUP_CENTER_H}cm 로 보고 {r_flat:.1f} → {r_c:.1f}cm (놓아서 잰 값에 맞춤)'
+            if cup_edge:
+                r_c = r
+                note_c = f'컵: 곧은 가장자리 규칙 거리 {r:.1f}cm 그대로'
+            notes.append(note_c)
             r = r_c
             py = float(r_to_y(r, table))
             anchored = True
@@ -754,6 +800,24 @@ def plan_grasp(obj, base, table, h_hint=0.0, force=False, others=(), rot=False):
                          f'{r:.1f} → {correct_height(y_to_r(p[1], table), h):.1f}cm)')
         px, py = float(p[0]), float(p[1])
         r = correct_height(y_to_r(py, table), h)
+    # 12/13 세운 플라스틱 병(야구르트): 바닥이 판에 닿는 앞 변(둥근 선)이 보이고, 둥글거나 앞뒤로 긴 모양
+    #   → 바닥 앞 변 + 반지름이 병 축. 위에서 내려오지 않고 뒤에서 목을 옆으로 잡음 (grasp.grasp_side)
+    #   (141018·141523: 위에서 내려가다 그리퍼에 걸려 넘어짐 4번. 곧은 앞 변 = 옆으로 누운 컵은 제외)
+    stand = None
+    if STAND_SIDE and obj.get('name') == 'plastic' and not obj['touches_bottom'] and not soft:
+        e2 = near_edge_line(mask, obj['cx'], table)
+        straight2 = bool(e2 is not None and e2[0] and abs(e2[1]) <= 60)
+        if not straight2 and (not long_obj or abs(sa) <= STAND_SA_MAX):
+            ys_a, xs_a = np.nonzero(mask)
+            yb = int(ys_a.max())
+            xb = float(xs_a[ys_a >= yb - 6].mean())
+            r_near = y_to_r(float(yb), table)
+            r_axis = r_near + STAND_R + STAND_REACH_ADD
+            notes.append(f'세운 병으로 봄: 바닥 앞 변 y {yb} → {r_near:.1f}cm + 반지름 {STAND_R} + 팔 보정 {STAND_REACH_ADD} = {r_axis:.1f}cm, '
+                         f'뒤에서 목({STAND_NECK_H}cm)을 옆으로 잡음 (이전 계획 {r:.1f}cm 손목 {wrist_est})')
+            px, py, r = xb, float(r_to_y(r_axis, table)), r_axis
+            wrist_est = 90
+            stand = {'r_axis': round(r_axis, 1), 'neck_h': STAND_NECK_H}
     grasp_base = int(round(base - (px - FRAME_W / 2) / PX_PER_DEG))
     wrist = wrist_est
     # 손가락이 닫히는 화면 방향과 그 직각 방향 (둥근 물체는 손목 90 = 화면 가로로 닫힘)
@@ -815,11 +879,15 @@ def plan_grasp(obj, base, table, h_hint=0.0, force=False, others=(), rot=False):
         # 그리퍼는 최대 약 6cm 까지만 벌어지므로 그보다 넓게 재진 물체도 6cm 자리만 있으면 됨
         # (12/12 사과팩: 양쪽 6.6cm 여유인데 폭 10.8cm 로 재져 '옆 물체와 너무 가까움')
         skip = f'옆 물체와 너무 가까움 (손가락이 들어갈 자리 부족, 여유 {min(cl):.1f}cm)'
-    return {'base': grasp_base, 'r': round(r, 1), 'wrist': wrist, 'mode': dp['mode'], 'tilt': dp['tilt'],
+    if stand is not None and skip is not None and skip.startswith('거리'):
+        skip = None                           # 위에서 내려가는 자세는 안 돼도 옆으로 잡는 자세는 grasp_side 가 따로 확인
+    return {'base': grasp_base, 'r': round(r, 1), 'wrist': wrist, 'mode': 'side' if stand else dp['mode'], 'tilt': dp['tilt'],
+            'stand': stand,
             'open': open_angle, 'gap_cm': round(gap, 1),
             'clear_cm': [round(c, 1) if c != float('inf') else None for c in cl],
             'close': close, 'width_cm': round(width, 1),
             'long_deg': round(la), 'short_deg': round(sa), 'grip_deg': round(grip_deg), 'ratio': round(ratio, 2), 'point': (round(px), round(py)),
+            'grip_up': CUP_GRIP_UP if (not long_obj and obj.get('name') == 'plastic' and CUP_CENTER) else 0.0,
             'h_hint': h_hint, 'h_used': round(float(h), 1), 'h_assumed': h_assumed, 'mid': bool(mid), 'dz_max': dz_max,
             'skip': skip, 'notes': notes,
             'cls': obj.get('name'), 'conf': obj.get('conf'), 'shape': obj.get('shape', 'rule')}
@@ -1049,6 +1117,24 @@ def check_held(robot, res, ep, try_no):
     chk = {'stall': stall, 'grip_real': grip, 'lift_real': lift}
     if lift is not None and close - lift >= HELD_DEG:
         return True, f'들어올린 뒤에도 그리퍼가 덜 닫혀 있음 (cmd {close}, 닫을 때 {grip}, 들어올린 뒤 {lift})', dict(chk, by='grip')
+    if res.get('settle') and lift is not None:
+        # 12/13 run_20261213_142329: 세운 야구르트 목을 쥐었는데(143) 명령이 148 이라 '끝까지 닫힘' → 사진 확인에서 병이 안 보여 '빈손'
+        #   → 그리퍼를 놓아 병을 떨어뜨림 (사용자 "잡긴 했는데 왜 안 옮기고 놓은거지").
+        #   단단한 물체는 그리퍼만 SQUEEZE_DEG 더 닫아 보고, 막혀서 못 닫히면 쥐고 있음. 끝까지 닫히면 빈손
+        q = list(robot.cur)
+        target = min(170, int(lift) + SQUEEZE_DEG)
+        q[5] = target
+        robot.arm.write6(q, 150)
+        time.sleep(0.4)
+        g = robot.arm.read_joint(6)
+        blocked = g is not None and g <= target - 3
+        q[5] = min(170, int(g if g is not None else lift) + 5) if blocked else target
+        robot.cur = robot.arm.write6(q, 100)
+        chk.update(squeeze_cmd=target, squeeze_real=g)
+        if blocked:
+            res['close'] = q[5]
+            return True, f'더 닫아 봄: 명령 {target} 인데 {g} 에서 막힘 = 쥐고 있음 (cmd {close}, 닫을 때 {grip}, 들어올린 뒤 {lift})', dict(chk, by='squeeze')
+        return False, f'더 닫아 봄: 명령 {target} 까지 닫힘 ({g}) = 빈손 (닫을 때 {grip}, 들어올린 뒤 {lift})', dict(chk, by='squeeze')
     q = list(robot.cur)
     a = robot.frame()
     q2 = list(q)
