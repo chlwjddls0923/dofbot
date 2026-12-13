@@ -1,0 +1,38 @@
+# DGX /data/dofbot/repo/train/runs/v5d_c4_rb/args.yaml 발췌 (2026-12-13 22시경 이 대화에서 ssh 로 읽음. 12/14 01시 DGX 이름 풀이 실패로 원본 재복사 못 함)
+model: /data/dofbot/repo/train/runs/v5a_base/weights/best.pt
+epochs: 150
+patience: 50
+batch: 16
+imgsz: 640
+pretrained: true
+optimizer: auto
+seed: 0
+deterministic: true
+single_cls: false
+cos_lr: false
+close_mosaic: 10
+amp: true
+freeze: null
+overlap_mask: true
+mask_ratio: 4
+lr0: 0.01
+lrf: 0.01
+momentum: 0.937
+weight_decay: 0.0005
+warmup_epochs: 3.0
+warmup_momentum: 0.8
+warmup_bias_lr: 0.1
+box: 7.5
+cls: 0.5
+dfl: 1.5
+nbs: 64
+
+# /data/dofbot/repo/train/logs/v5d_c4_rb.log 55~56행
+optimizer: 'optimizer=auto' found, ignoring 'lr0=0.01' and determining best 'optimizer' and 'lr0' automatically...
+optimizer: AdamW(lr=0.00125, momentum=0.9) with parameter groups 90 weight(decay=0.0), 101 weight(decay=0.0005), 100 bias(decay=0.0)
+
+# dataset_seg_v5d_cls4 라벨 집계 (같은 시각, DGX 에서 실행)
+train 라벨 파일 2919 빈 파일 114 물체 4639 {paper: 1346, vinyl: 1403, plastic: 1048, other: 842}
+val 라벨 파일 499 빈 파일 14 물체 764 {paper: 216, vinyl: 214, plastic: 226, other: 108}
+test 라벨 파일 373 빈 파일 10 물체 597 {paper: 166, vinyl: 190, plastic: 137, other: 104}
+합 6000 {paper: 1728, vinyl: 1807, plastic: 1411, other: 1054}
