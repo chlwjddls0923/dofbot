@@ -162,7 +162,7 @@ def finger_drop(g):
     return pts[-1][1]
 
 
-def close_grip(arm, q5, close, log=print, hold=None, settle_hold=None, level=None):
+def close_grip(arm, q5, close, log=print, hold=None, settle_hold=None, level=None, relax=None):
     """그리퍼를 닫으면서 0.04초마다 각도를 읽어, 물체에 걸려 GRIP_STALL_S 동안 거의 안 움직이면
     바로 명령을 (걸린 각도 + hold) 로 낮춤. 끝까지 밀며 서보가 최대 힘으로 버티는 시간을 1~1.5초 → 약 0.15초로.
     q5: 1~5번 관절 각도 (지금 자세 그대로, joints5 또는 read6()[:5])
@@ -244,6 +244,11 @@ def close_grip(arm, q5, close, log=print, hold=None, settle_hold=None, level=Non
         final = int(g0 + settle_hold)
         arm.write6([*q5, final], 100)
         log(f'단단한 물체: 멈춘 각도 {g0} + {settle_hold} = 명령 {final} 로 낮춤 (소리 줄이기)')
+    # relax: 종이·비닐도 다 눌린 뒤(멈춘 뒤)에는 (멈춘 각도 + relax) 로 낮춤. 단단한 물체(settle_hold)와 달리 잡힘 판정 방식은 그대로
+    if relax is not None and settle_hold is None and stalled is not None and g0 is not None and final > g0 + relax:
+        final = int(g0 + relax)
+        arm.write6([*q5, final], 100)
+        log(f'쥔 뒤 명령을 멈춘 각도 {g0} + {relax} = {final} 로 낮춤 (들어올리는 동안 소리 줄이기)')
     return cmd, stalled, g0, final, hist
 
 
@@ -282,7 +287,7 @@ def plan_vertical(r):
 
 def grasp(arm, b, r, w, close=GRIP_CLOSE, grip=True, allow_tilt=False, from_top=False, safe=False,
           open_angle=GRIP_OPEN, gap_cm=GAP_CM, known_top=None, log=print, recheck=None, dz_max=None, grip_up=0.0, settle_hold=None,
-          contact_close=None, clear=None, level=False):
+          contact_close=None, clear=None, level=False, relax=None):
     """물체 위로 가서 닿을 때까지 내려간 뒤 잡고 들어올림.
 
     from_top: 8cm부터 닿는지 확인하며 내려가고, 그리퍼는 높이마다 수직에 가장 가까운 각도 (11/30 과자 상자)
@@ -392,7 +397,7 @@ def grasp(arm, b, r, w, close=GRIP_CLOSE, grip=True, allow_tilt=False, from_top=
             log(f'닿은 높이 {contact:.1f}cm 로 잡을 자리를 다시 계산: 거리 {r} → {alt["r"]}cm, 1번 {b} → {alt["base"]}')
             res = grasp(arm, alt['base'], alt['r'], alt['wrist'], alt['close'], grip=grip, safe=True,
                         open_angle=alt['open'], gap_cm=alt['gap_cm'], known_top=contact, log=log,
-                        dz_max=alt.get('dz_max'), level=level)
+                        dz_max=alt.get('dz_max'), level=level, relax=relax)
             res['first_contact'] = {'base': b, 'r': r, 'wrist': w, 'contact_z': contact}
             return res
     if contact is None:
@@ -437,7 +442,7 @@ def grasp(arm, b, r, w, close=GRIP_CLOSE, grip=True, allow_tilt=False, from_top=
                 except Unreachable:
                     continue
             return last[0]
-    cmd, stalled, g0, close, hist = close_grip(arm, joints5(b, r, grip_z, w, grip_a4), close, log, settle_hold=settle_hold, level=lvl)
+    cmd, stalled, g0, close, hist = close_grip(arm, joints5(b, r, grip_z, w, grip_a4), close, log, settle_hold=settle_hold, level=lvl, relax=relax)
     log(f'닫기: 그리퍼 cmd={cmd[5]}' + (f' 걸림 {stalled}' if stalled is not None else ' 끝까지 닫힘')
         + f' → 멈춘 뒤 {g0} (명령 {close})')
     res['grip_real'] = g0
