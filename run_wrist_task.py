@@ -103,6 +103,19 @@ def obj_xy(o, base, table):
     return r * math.cos(math.radians(b)), r * math.sin(math.radians(b))
 
 
+CONTACT_MARGIN_CM = 0.5      # 잰 폭보다 이만큼 좁은 곳에서 닿는다고 봄 (마스크·원근으로 폭이 조금 크게 재짐)
+
+
+def contact_close(plan, cls):
+    """물체 폭에 닿을 것으로 보는 그리퍼 각도 (grasp 의 멈추는 높이 계산용). 비닐은 끝까지 닫혀야 잡혀서 None (지금 기준 유지),
+    누운 컵(grip_up)은 따로 맞춘 규칙이라 None."""
+    if cls == 'vinyl' or plan.get('grip_up') or not plan.get('width_cm'):
+        return None
+    gap_open = ag.grip_gap(plan['open'])
+    gap = max(0.5, min(plan['width_cm'] - CONTACT_MARGIN_CM, gap_open - 0.5))
+    return ag.grip_angle(gap)
+
+
 def in_bin(xy, bins):
     """색종이 가운데(r) 둘레 또는 놓는 곳(drop_r) 둘레 (반변 + BIN_MARGIN_CM) 안이면 그 종류 = 이미 놓은 물체.
     12/13 task12_i: 빨강 가운데를 32.8 로 옮기자 색종이 범위가 28.3cm 부터가 됨. 앞서 놓아 색종이 앞 가장자리에
@@ -390,7 +403,7 @@ def run(args):
                   res = grasp(robot.arm, plan['base'], plan['r'], plan['wrist'], plan['close'], safe=True,
                             open_angle=plan['open'], gap_cm=plan['gap_cm'], log=lambda s: print('  ' + s), recheck=recheck,
                             dz_max=plan.get('dz_max'), grip_up=plan.get('grip_up', 0.0),
-                            settle_hold=RIGID_SETTLE_HOLD if cls == 'plastic' else None)
+                            settle_hold=RIGID_SETTLE_HOLD if cls == 'plastic' else None, contact_close=contact_close(plan, cls))
             except Unreachable as e:
                 print('  ' + str(e) + f' → {NEVER_RECHECK_ROUNDS}라운드 동안 건너뜀')
                 s = spots.fail(yolo_cls, xy, MAX_TRY)

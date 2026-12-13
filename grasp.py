@@ -260,7 +260,8 @@ def plan_vertical(r):
 
 
 def grasp(arm, b, r, w, close=GRIP_CLOSE, grip=True, allow_tilt=False, from_top=False, safe=False,
-          open_angle=GRIP_OPEN, gap_cm=GAP_CM, known_top=None, log=print, recheck=None, dz_max=None, grip_up=0.0, settle_hold=None):
+          open_angle=GRIP_OPEN, gap_cm=GAP_CM, known_top=None, log=print, recheck=None, dz_max=None, grip_up=0.0, settle_hold=None,
+          contact_close=None):
     """물체 위로 가서 닿을 때까지 내려간 뒤 잡고 들어올림.
 
     from_top: 8cm부터 닿는지 확인하며 내려가고, 그리퍼는 높이마다 수직에 가장 가까운 각도 (11/30 과자 상자)
@@ -298,6 +299,13 @@ def grasp(arm, b, r, w, close=GRIP_CLOSE, grip=True, allow_tilt=False, from_top=
         # 기울여 잡을 때 손목이 90이 아니면 낮은 손가락이 그리퍼 중심보다 dz/2 아래 → 그만큼 위에서 멈춤
         tdz = (p['dz'] or 0) / 2 if not from_top and mode in ('tilt', 'forced_tilt') and p.get('dz') else 0
         drop = finger_drop(close) - finger_drop(open_angle)   # 벌린 각도 → 닫기 명령까지 손끝이 내려오는 양
+        # contact_close: 물체 폭에 닿을 것으로 보는 그리퍼 각도. 손끝은 처음 닫힐 때 대부분 내려오고(10→101 에서 2.3cm, 간격은 6.0→5.5)
+        #   그 뒤엔 옆으로 좁아짐 → 닫기 명령(170) 기준이면 폭 있는 물체에 닿는 순간 손끝이 판 위 1~2cm 에 떠서 윗부분만 집거나 위로 지나감
+        #   (12/13 학습 안 한 담배갑 5.5x2.2cm: 닿을 때 아래 손가락 1.6cm·위 손가락 2.8cm → 빈손 4번). 닿는 순간 손끝이 판 + GRIP_CLEAR 가 되게 함
+        if contact_close is not None and contact_close < close:
+            drop0 = drop
+            drop = finger_drop(contact_close) - finger_drop(open_angle)
+            log(f'물체 폭에 닿는 각도 {contact_close} 기준: 손끝 내려옴 {drop0:.1f} → {drop:.1f}cm (닿는 순간 손끝이 판 위 {GRIP_CLEAR}cm)')
         grip_min = round(tf + tdz + GRIP_CLEAR + drop + grip_up, 2)   # 다 닫혀도 손끝이 판 + GRIP_CLEAR 에서 멈춤 (+ 누운 컵은 grip_up)
         if grip_up:
             log(f'누운 컵: {grip_up}cm 높여 잡음 (손끝이 컵 가운데 높이보다 조금 위에서 닿게)')
