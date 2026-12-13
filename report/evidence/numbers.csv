@@ -24,7 +24,7 @@ N22,474/493 (96.1%),개,test 물체 단위 정답(옮길 칸 기준),train/label
 N23,96.6% / 82.0%,%,"33조건 합계 정답률: 증강(rb) / 증강 없음(c4), 평가 환경 test 235장 307개",train/label/records/robust_v5d.md:434,결과파일확인(표에서 계산),"3, 8"
 N24,97.4% / 90.6%,%,학습 증강과 같은 종류 12조건(원본 포함),train/label/records/robust_v5d.md:434,결과파일확인(표에서 계산),8
 N25,96.2% / 77.1%,%,학습 증강에 없는 변화 21조건,train/label/records/robust_v5d.md:434,결과파일확인(표에서 계산),8
-N26,87.3% / 28.7%,%,"가장 어려운 조건(rb: motion2 21px 268/307, c4: warm2 88/307)",train/label/records/robust_v5d.md:451,결과파일확인(표에서 계산),8
+N26,87.3% / 28.7%,%,"가장 어려운 조건(rb: 밝게 1.8배 bright2 268/307, c4: warm2 88/307)",train/label/records/robust_v5d.md:473,결과파일확인(표에서 계산),8
 N27,45/52 (86.5%),개,물건별 test 정답 중 가장 낮은 흰 컵,train/label/records/robust_v5d.md:423,결과파일확인,8
 N28,0.11 / 0.8,초/장,파이 추론 NCNN / PyTorch(.pt),report/report_material.md:78,결과파일확인,"7, 16"
 N29,58,개,DGX와 파이 추론 상자 일치 수,report/report_material.md:78,결과파일확인,7
