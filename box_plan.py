@@ -1,0 +1,159 @@
+"""Task 2: 상자 모양(종이팩·종이상자) 물체 전용 잡기 계획 — 실측 카메라 모델로 판 위 좌표를 직접 계산.
+12/13 사용자: "그리퍼가 회전했을 때 짧은 쪽을 잡아야 하고 긴 쪽의 중간을 잡는 게 가장 좋아"
+
+기존 규칙(둥근 물체: 로봇 쪽 끝 + 반폭 / 긴 물체: 끝에서 5cm)이 처음 보는 큰 상자에서 틀린 이유:
+  - 가까운 쪽 거리 표(calib_y_to_r.json 의 y 330 아래)는 컵 규칙에 맞춘 옛 값이라 실측보다 최대 3.3cm 가까움 → 그리퍼가 로봇 쪽으로 치우침
+  - 화면보다 큰 물체는 로봇 쪽 끝이 화면 밖 → 짐작한 끝을 기준으로 잡아 긴 쪽 중간이 아닌 끝 근처
+  - 윤곽에 윗면 + 로봇 쪽 옆면이 함께 들어가 폭·방향이 틀림
+
+여기서는:
+  1) 윤곽 다각형의 변(화면 테두리에 걸린 변 제외)을 판 위 방향으로 바꿔, 길이로 가중한 가장 많은 방향 = 긴 변 방향
+  2) 닫는 방향 = 그 직각 (짧은 쪽을 가로지름)
+  3) 긴 쪽: 보이는 부분의 중간
+  4) 짧은 쪽: 로봇 쪽 가장자리(판에 닿은 변이라 거리가 정확) + min(윤곽 폭의 절반, 그리퍼 간격/2 - 0.5cm)
+     (윗면은 높이만큼 멀리 보여 윤곽 폭이 실제보다 큼 → 가까운 손가락이 가장자리 0.5cm 밖에 내려오게)
+카메라 모델: 손목 관절 + d·그리퍼 방향 + e·수직, 광축은 그리퍼보다 delta 도 앞, 초점 f px (실측 거리 표 + 1번 1도 17px 에 맞춤, 오차 0.02cm)"""
+import json
+import math
+import os
+
+import cv2
+import numpy as np
+
+from arm_ik import H0, L2, L3, L4
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+CAM = dict(d=-5.0, e=-2.5, delta=10.0, f=1604.0)
+FRAME_W, FRAME_H = 640, 480
+EDGE_PX = 4                 # 화면 테두리에서 이만큼 안의 점은 '화면에 잘린 점'
+MIN_EDGE_CM = 2.0           # 이보다 짧은 변은 방향 계산에서 뺌
+DIR_BIN = 10                # 방향 히스토그램 칸(도)
+MIN_DOMINANT = 0.45         # 가장 많은 방향(±15도)의 변 길이가 전체의 이 비율 이상이어야 '상자 모양'
+MIN_ELONG = 1.25            # 긴 쪽 / 짧은 쪽(가까운 손가락 규칙으로 줄인 폭) 이 이 이상이어야 적용
+NEAR_OUT_CM = 0.5           # 가까운 손가락이 로봇 쪽 가장자리에서 이만큼 밖에 내려옴
+BAND_CM = 1.2               # 짧은 쪽 폭을 재는 띠의 반폭 (긴 쪽 중간 ± 이만큼)
+
+_FLOOR = None
+
+
+def _floor(r):
+    global _FLOOR
+    if _FLOOR is None:
+        p = os.path.join(HERE, 'table_floor.json')
+        d = json.load(open(p)) if os.path.exists(p) else {'r': [9.0, 24.0], 'z': [-1.5, -1.5]}
+        _FLOOR = (np.array(d['r'], float), np.array(d['z'], float))
+    return np.interp(r, _FLOOR[0], _FLOOR[1])
+
+
+def cam_pose(joints):
+    j2, j3, j4 = joints
+    a2 = math.radians(90 - j2)
+    a3 = a2 + math.radians(90 - j3)
+    a4 = a3 + math.radians(90 - j4)
+    J4 = np.array([L2 * math.sin(a2) + L3 * math.sin(a3), H0 + L2 * math.cos(a2) + L3 * math.cos(a3)])
+    u = np.array([math.sin(a4), math.cos(a4)])
+    n = np.array([-u[1], u[0]])
+    return J4 + CAM['d'] * u + CAM['e'] * n, a4 - math.radians(CAM['delta'])
+
+
+def pix_to_ground(px, py, joints):
+    """화면 점(배열) → 판 위 점 (앞 거리 x: 로봇 축에서, 오른쪽 s). 오른쪽 = 1번 각도가 작아지는 쪽."""
+    P, ang = cam_pose(joints)
+    f = CAM['f']
+    px, py = np.asarray(px, float), np.asarray(py, float)
+    rx = math.sin(ang) + (py - FRAME_H / 2) / f * math.cos(ang)
+    rs = (px - FRAME_W / 2) / f
+    rz = math.cos(ang) - (py - FRAME_H / 2) / f * math.sin(ang)
+    r = np.full(px.shape, 18.0)
+    for _ in range(3):
+        t = (_floor(r) - P[1]) / rz
+        x, s = P[0] + t * rx, t * rs
+        r = np.hypot(x, s)
+    return x, s
+
+
+def box_plan(mask, view_base, joints, gap_cm=6.0):
+    """상자 모양이면 dict(r, base, wrist, img_pt, img_angle, width, length, notes), 아니면 None."""
+    m8 = mask.astype(np.uint8)
+    cs, _ = cv2.findContours(m8, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    if not cs:
+        return None
+    c = max(cs, key=cv2.contourArea)
+    poly = cv2.approxPolyDP(c, 5.0, True)[:, 0, :].astype(float)
+    if len(poly) < 3:
+        return None
+
+    def on_border(p):
+        return p[0] <= EDGE_PX or p[0] >= FRAME_W - 1 - EDGE_PX or p[1] <= EDGE_PX or p[1] >= FRAME_H - 1 - EDGE_PX
+    gx, gs = pix_to_ground(poly[:, 0], poly[:, 1], joints)
+    edges = []
+    for i in range(len(poly)):
+        j = (i + 1) % len(poly)
+        if on_border(poly[i]) and on_border(poly[j]):
+            continue                                        # 화면 테두리를 따라가는 변 (물체의 변이 아님)
+        dx, ds = gx[j] - gx[i], gs[j] - gs[i]
+        ln = math.hypot(dx, ds)
+        if ln < MIN_EDGE_CM:
+            continue
+        edges.append((math.degrees(math.atan2(dx, ds)) % 180.0, ln))   # 판 위 방향: 0 = 좌우, 90 = 앞뒤
+    if not edges:
+        return None
+    total = sum(ln for _, ln in edges)
+
+    def near(a, b, tol):
+        d = abs(a - b) % 180
+        return min(d, 180 - d) <= tol
+    best = max(range(0, 180, 5), key=lambda a0: sum(ln for a, ln in edges if near(a, a0, 15)))
+    w = sum(ln for a, ln in edges if near(a, best, 15))
+    if w / total < MIN_DOMINANT:
+        return None
+    # 그 방향 근처 변들의 가중 평균 (180도 주기)
+    sx = sum(ln * math.cos(math.radians(2 * a)) for a, ln in edges if near(a, best, 15))
+    sy = sum(ln * math.sin(math.radians(2 * a)) for a, ln in edges if near(a, best, 15))
+    phi = (math.degrees(math.atan2(sy, sx)) / 2) % 180.0                 # 긴 변 방향 (판 위)
+    eL = np.array([math.sin(math.radians(phi)), math.cos(math.radians(phi))])     # (x, s)
+    eA = np.array([eL[1], -eL[0]])                                            # 직각
+    if eA[0] < 0:
+        eA = -eA                                                              # 앞(로봇에서 먼 쪽)을 향하게
+
+    ys, xs = np.nonzero(mask)
+    step = max(1, len(xs) // 6000)
+    xs, ys = xs[::step], ys[::step]
+    px_, ps_ = pix_to_ground(xs, ys, joints)
+    P = np.stack([px_, ps_], 1)
+    t, a = P @ eL, P @ eA
+    cut = (xs <= EDGE_PX) | (xs >= FRAME_W - 1 - EDGE_PX) | (ys <= EDGE_PX) | (ys >= FRAME_H - 1 - EDGE_PX)
+    t_mid = (t.min() + t.max()) / 2
+    band = np.abs(t - t_mid) <= BAND_CM
+    if band.sum() < 20:
+        return None
+    a_lo, a_hi = float(a[band].min()), float(a[band].max())
+    span = a_hi - a_lo
+    near_cut = bool(cut[band][np.argsort(a[band])[:8]].any())               # 로봇 쪽 가장자리가 화면에 잘렸나
+    radial = abs(eA[0])                                                      # 닫는 방향의 앞뒤 성분 (1 = 앞뒤로 닫음)
+    # 앞뒤로 닫을 때는 윤곽 폭이 높이만큼 부풀어 있어 '로봇 쪽 가장자리 + (간격/2 - 0.5)', 좌우로 닫을 때는 부풀지 않으니 윤곽 폭의 가운데
+    half = (1 - radial) * (span / 2) + radial * min(span / 2, gap_cm / 2 - NEAR_OUT_CM)
+    length = float(t.max() - t.min())
+    if length < MIN_ELONG * (2 * half):
+        return None
+    notes = []
+    if near_cut:
+        # 로봇 쪽 가장자리가 안 보임 → 먼 쪽 가장자리에서 (보이는 폭의 절반) 만큼 안쪽 (정확도 낮음)
+        ac = a_lo + span / 2
+        notes.append('로봇 쪽 가장자리가 화면에 잘림 → 보이는 폭의 가운데')
+    else:
+        ac = a_lo + half
+    pc = t_mid * eL + ac * eA                                                # 판 위 잡는 점 (x, s)
+    r = float(math.hypot(pc[0], pc[1]))
+    dbase = -math.degrees(math.atan2(pc[1], pc[0]))                          # 오른쪽(s>0)이면 1번 각도가 작아짐
+    theta = math.degrees(math.atan2(-eA[0], eA[1]))                          # 닫는 방향의 화면식 각도 (0 = 좌우, 아래쪽이 +)
+    theta = ((theta + 90) % 180) - 90
+    wrist = int(round(90 + theta + dbase)) % 180
+    k = int(np.argmin((P[:, 0] - pc[0]) ** 2 + (P[:, 1] - pc[1]) ** 2))      # 그림용: 잡는 점에 가장 가까운 윤곽 안 화소
+    cut_ends = bool(cut[np.argsort(t)[:8]].any() or cut[np.argsort(t)[-8:]].any())
+    notes.insert(0, f"상자 모양: 긴 변 방향 {phi:.0f}도(판 위, 0=좌우·90=앞뒤), 길이 {length:.1f}cm{'(화면에 잘림)' if cut_ends else ''} → "
+                    f"짧은 쪽을 가로질러 닫음 (손목 {wrist}), 긴 쪽은 보이는 부분의 중간")
+    notes.insert(1, f"짧은 쪽: 로봇 쪽 가장자리 + {half:.1f}cm (윤곽 폭 {span:.1f}cm, 앞뒤 성분 {radial:.2f}) → 거리 {r:.1f}cm, 1번 {view_base + dbase:.1f}")
+    return dict(r=round(r, 1), base=view_base + dbase, wrist=wrist, img_pt=(float(xs[k]), float(ys[k])), img_angle=theta,
+                width=round(2 * half if not near_cut else span, 1), span=round(span, 1), length=round(length, 1), phi=round(phi, 1),
+                near_cut=near_cut, notes=notes)
