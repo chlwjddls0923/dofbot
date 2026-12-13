@@ -51,8 +51,11 @@ RECHECK_DH, RECHECK_DR = 1.5, 1.0   # 닿은 높이가 계획 높이보다 이�
 #   평가 환경 33가지 변형 합계 96.6% (c3 82.0%), 파이 NCNN 109ms (train/label/records/robust_v5d.md, pi_compat_v5d_c4_rb.md)
 #   예전 기본: models/ncnn_wrist_seg_v5d_c3 (3종)
 DEFAULT_MODEL = os.path.join(HERE, 'models', 'ncnn_wrist_seg_v5d_c4_rb')
-# 잡지 않는 종류: other = 과제 물체가 아닌 것(배경 오검출 포함). 목표로 고르지 않고 옆 물체로도 따지지 않음 (12/13)
-SKIP_CLS = {'other'}
+# 잡지 않는 종류 (목표로 고르지 않고 옆 물체로도 따지지 않음). 12/13 오전에는 {'other'} 였음
+SKIP_CLS = set()
+# Task 1 에는 초코파이(other)가 없음 (사용자 12/13). 모델이 other 로 보는 것은 대부분 접은 비닐 → 비닐로 처리
+#   (세로 비닐 13개 중 놓친 4개 중 2개가 other, train/label/records/pose_check_v5d.md; other 를 비닐로 치면 val 정답 309 → 311)
+TASK1_NAME_MAP = {'other': 'vinyl'}
 
 
 def default_model():
@@ -137,10 +140,12 @@ def run(args):
             raise SystemExit(f'모델이 없음: {args.model}')
         print(f'모델: {os.path.relpath(args.model, HERE)}')
     ag.DETECTOR = ClaudeDetector() if args.claude else YoloDetector(args.model, args.conf)
+    if not args.claude:
+        ag.NAME_MAP.update(TASK1_NAME_MAP)
     bins = load_bins()
     table = load_table()
     force_cls = set(args.force_cls or [])
-    missing = [n for n in ag.DETECTOR.names.values() if n not in bins and n not in SKIP_CLS]
+    missing = [n for n in ag.DETECTOR.names.values() if ag.NAME_MAP.get(n, n) not in bins and n not in SKIP_CLS]
     if missing:
         raise SystemExit(f'bins.json 에 수거 위치가 없는 종류: {missing}')
     spots = Spots()
@@ -268,7 +273,7 @@ def run(args):
             def recheck(contact_z, plan=plan, obj=obj, obj0=obj0, forced=forced):
                 """내려가다 닿은 높이가 계획에 쓴 높이보다 뚜렷이 높으면 (물체가 더 높음 = 잡을 점이 실제로는 더 가까움) 다시 계획.
                 낮게 닿은 경우는 다시 계획하지 않음 (손가락이 물체 양옆으로 내려가면 물체보다 1.5~2cm 낮게 닿음)."""
-                hc = contact_z - TABLE_Z
+                hc = contact_z - ag.table_at(plan['r'])
                 if not plan['mid'] or hc - plan['h_used'] < RECHECK_DH:
                     return None
                 p2 = plan_grasp(obj, base, table, hc, forced, [q for q in objs if q is not obj0], rot=rot)
@@ -301,15 +306,15 @@ def run(args):
                 q[5] = plan['open']                       # 옆 물체를 건드리지 않게 잡을 때만큼만 벌림
                 robot.go(q, 500)
                 hh = None
-                if res['contact_z'] is not None and res['contact_z'] - TABLE_Z >= 2.0:
-                    hh = res['contact_z'] - TABLE_Z
+                if res['contact_z'] is not None and res['contact_z'] - ag.table_at(res['r']) >= 2.0:
+                    hh = res['contact_z'] - ag.table_at(res['r'])
                     print(f'  책상보다 {hh:.1f}cm 위에서 닿음 → 다음엔 높은 물체로 보고 거리 계산')
                 elif plan.get('h_assumed'):
                     hh = 0.5                              # 높이를 가정하고 갔는데 책상 높이에서 닿음 → 납작한 물체일 수 있음
                     print(f"  높이 {plan['h_used']}cm 를 가정했는데 책상 높이에서 닿음 → 다음엔 납작한 물체로 보고 거리 계산")
                 s = spots.fail(cls, xy, 1, hh)
                 n = s['n']
-                if (cls == 'plastic' and not plan['mid'] and res['contact_z'] is not None and res['contact_z'] - TABLE_Z >= 2.0
+                if (cls == 'plastic' and not plan['mid'] and res['contact_z'] is not None and res['contact_z'] - ag.table_at(res['r']) >= 2.0
                         and res['grip_real'] is not None and res['close'] - res['grip_real'] < ag.STALL_DEG):
                     # 물체 위에서 닿았는데 닫을 때 아무것도 안 걸림 = 손가락이 물체의 긴 방향으로 닫힘 → 다음엔 손목을 90도 돌림
                     s['rot'] = not s.get('rot', False)

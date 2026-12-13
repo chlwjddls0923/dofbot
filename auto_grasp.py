@@ -67,7 +67,15 @@ Y_TO_R = [(286, 20.7), (400, 15.0), (458, 12.5)]
 # (종이: 화면 가운데 y=240, 높이 약 4cm, 실제 18cm로 맞춘 값)
 CAM_R, CAM_Z = 6.0, 13.0
 R_MAX = 16.0                 # 그리퍼를 수직으로 세워 내릴 수 있는 가장 먼 거리 (참고용. 실제 판단은 grasp.plan_descent)
-TABLE_Z = -4.0               # 모델 높이에서 책상 (처짐·링크 오차로 -4 ~ -4.5)
+TABLE_Z = -4.0               # 모델 높이에서 책상 (처짐·링크 오차로 -4 ~ -4.5). 실측 표가 있으면 table_at(r) 이 그 값을 씀
+
+
+def table_at(r):
+    """거리 r 에서 책상(우드락 판) 높이, 모델 기준 cm. table_floor.json(12/13 실측: 10cm -3.5 ~ 18cm 부터 -2.1)이 있으면 그 값,
+    없으면 TABLE_Z. 닿은 높이로 물체 높이를 잴 때 씀 (-4 로 두면 먼 곳의 얇은 비닐을 높이 2cm 물체로 봄)"""
+    from grasp import table_floor
+    t = table_floor(r)
+    return TABLE_Z if t is None else t
 PX_PER_CM_K = 635.0          # 화면 px/cm ≈ K / r  (USB 2cm ≈ 100px @ r 12.5)
 NARROW_CM, MAX_WIDTH_CM = 3.0, 6.5   # 그리퍼 최대로 벌리면 약 6cm
 CLOSE_NARROW, CLOSE_NORMAL = 165, 120
@@ -220,12 +228,13 @@ def detect_objects(img, thr=DET_THR, near_y=NEAR_Y):
 # 손목 사진 test에서 규칙 방식은 흰 종이·투명 비닐을 절반 넘게 놓치고 색 시트를 물체로 봄
 # (train/label/records/compare_v1.md). --model을 주면 물체 고르기는 YOLO, 각도·폭은 상자 안 윤곽으로.
 DETECTOR = None
+NAME_MAP = {}                # 모델 종류 이름 → 로봇이 쓰는 이름 (run_wrist_task: Task 1 은 other → vinyl)
 YOLO_CONF = 0.4
 SHAPE_MIN_COVER = 0.35       # 상자 안 윤곽이 상자 면적의 이보다 작으면 다른 방법(GrabCut → 상자 자체)
 
 
 class YoloDetector:
-    def __init__(self, path, conf=YOLO_CONF):
+    def __init__(self, path, conf=YOLO_CONF, agnostic=True):
         from ultralytics import YOLO
         # seg 모델(12/11 seg_v1)이면 물체 윤곽도 모델이 줌.
         # NCNN 폴더는 metadata.yaml 의 task 를 직접 읽어 넘김. 파이의 ultralytics 8.3.253 은 폴더만 주면 detect 로 열어
@@ -238,6 +247,9 @@ class YoloDetector:
                 task = (yaml.safe_load(f) or {}).get('task')
         self.m = YOLO(path, task=task)
         self.conf = conf
+        # 종류를 가리지 않고 겹친 상자를 합침 (12/13: 한 물체에 other 0.43 + vinyl 0.48 처럼 두 상자 → other 를 비닐로 바꾸면 비닐 두 개가 됨.
+        #  Task 1 사진 46장은 결과 같음, 처음 보는 물건 사진 2장에서만 겹친 상자 하나씩 빠짐)
+        self.agnostic = agnostic
         # NCNN은 변환할 때 입력 크기가 고정됨 (train/export_ncnn.py: 480x640_ncnn_model)
         # NCNN 은 폴더. 'ncnn' 글자로 보면 models/ncnn_wrist_seg_v5d_c3/best.pt 도 NCNN 으로 봄 (12/12)
         self.imgsz = (480, 640) if os.path.isdir(path) else 640
@@ -245,7 +257,7 @@ class YoloDetector:
 
     def __call__(self, img, conf=None):
         """[(상자, 클래스, 신뢰도, 윤곽 다각형 또는 None)]. 다각형은 원본 화면 좌표."""
-        r = self.m.predict(img, imgsz=self.imgsz, conf=conf or self.conf, verbose=False)[0]
+        r = self.m.predict(img, imgsz=self.imgsz, conf=conf or self.conf, agnostic_nms=self.agnostic, verbose=False)[0]
         polys = r.masks.xy if r.masks is not None else [None] * len(r.boxes)
         return [(tuple(int(round(v)) for v in b), int(c), float(p), poly) for b, c, p, poly in
                 zip(r.boxes.xyxy.cpu().numpy(), r.boxes.cls.cpu().numpy(), r.boxes.conf.cpu().numpy(), polys)]
@@ -400,7 +412,7 @@ def detect_objects_yolo(img, det, near_y=NEAR_Y):
         objs.append({'hull': hull, 'mask': mask, 'area': float(cv2.contourArea(hull)),
                      'bbox': (x1, y1, x2 - x1, y2 - y1), 'cx': mo['m10'] / mo['m00'], 'cy': mo['m01'] / mo['m00'],
                      'bottom': y2, 'touches_bottom': y2 >= h - 2,
-                     'cls': c, 'name': det.names[c], 'conf': round(p, 2), 'box': (x1, y1, x2, y2), 'shape': src})
+                     'cls': c, 'name': NAME_MAP.get(det.names[c], det.names[c]), 'conf': round(p, 2), 'box': (x1, y1, x2, y2), 'shape': src})
     return objs
 
 
@@ -588,7 +600,7 @@ def plan_grasp(obj, base, table, h_hint=0.0, force=False, others=(), rot=False):
 
     def reachable(rr):                       # 두 손가락 수평으로 책상 근처까지 내려갈 수 있나 (벌림 최대 폭 기준, 보수적)
         dp_ = plan_descent(rr, wrist_est, grip_gap(10))
-        return dp_['mode'] is not None and (dp_['floor'] is None or dp_['floor'] <= TABLE_Z + 1.0)
+        return dp_['mode'] is not None and (dp_['floor'] is None or dp_['floor'] <= table_at(rr) + 1.0)
     if mid:
         (rcx, rcy), _, _ = cv2.minAreaRect(obj['hull'])
         px, py = float(rcx), float(rcy)
@@ -771,8 +783,8 @@ def plan_grasp(obj, base, table, h_hint=0.0, force=False, others=(), rot=False):
     if dp['mode'] in ('tilt', 'tilt_var'):
         notes.append(f"수직이 안 되는 거리 → {dp['tilt']}도 기울여 잡음 (두 손가락 높이 차 {dp['dz']}cm"
                      + (f', 둥근 병이라 {ROLL_DZ_MAX}cm 까지 허용' if dz_max and dp['dz'] > 1.5 else '') + ')')
-    if dp['floor'] is not None and dp['floor'] > TABLE_Z + 0.5:
-        notes.append(f"이 거리에서는 모델 높이 {dp['floor']}cm까지만 내려감 (책상 {TABLE_Z}) → 아주 납작한 물체는 놓칠 수 있음")
+    if dp['floor'] is not None and dp['floor'] > table_at(r) + 0.5:
+        notes.append(f"이 거리에서는 모델 높이 {dp['floor']}cm까지만 내려감 (책상 {table_at(r):.1f}) → 아주 납작한 물체는 놓칠 수 있음")
     if obj.get('name') in CLOSE_BY_CLS and close < CLOSE_BY_CLS[obj['name']]:
         notes.append(f"{obj['name']}: 닫기 {close} → {CLOSE_BY_CLS[obj['name']]} (더 꽉)")
         close = CLOSE_BY_CLS[obj['name']]
@@ -1101,8 +1113,8 @@ def run(args):
             q = list(robot.cur)
             q[5] = plan['open']                     # 옆 물체를 건드리지 않게 잡을 때만큼만 벌림
             robot.go(q, 800)
-            if res['contact_z'] is not None and res['contact_z'] - TABLE_Z >= 2.0:
-                h_hint = res['contact_z'] - TABLE_Z
+            if res['contact_z'] is not None and res['contact_z'] - table_at(res['r']) >= 2.0:
+                h_hint = res['contact_z'] - table_at(res['r'])
                 print(f'  책상보다 {h_hint:.1f}cm 위에서 닿음 → 높은 물체로 보고 거리를 다시 계산')
             bases = [plan['base']]                  # 다시 찾을 때는 같은 방향부터
     finally:
