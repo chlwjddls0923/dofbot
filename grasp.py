@@ -420,7 +420,11 @@ def grasp(arm, b, r, w, close=GRIP_CLOSE, grip=True, allow_tilt=False, from_top=
     # 닫는 동안 그리퍼를 계속 읽어 물체에 걸리면 바로 명령을 낮춤 (close_grip). 눌리는 물체(비닐·종이)는
     # 낮춘 명령 안에서 조금 더 닫히므로 멈출 때까지 본 뒤 들어올림 (12/12 과자 봉지: 덜 쥔 채로 들어올리다 놓침)
     lvl = None
-    if level:
+    if level and contact is not None:
+        # 손가락이 물체 위에 닿았음 (그리퍼보다 넓은 물체 등) → 손끝 높이를 유지하면 윗면 위에서 미끄러지기만 함
+        #   (run_20261213_180230 우유팩 5번). 예전처럼 닫으면서 손끝이 내려가 물체를 누르며 쥐게 함
+        log('물체 위에 닿음 → 팔을 올리지 않고 닫음 (닫으며 손끝이 내려가 쥠)')
+    if level and contact is None:
         last = [joints5(b, r, grip_z, w, grip_a4)]
 
         def lvl(g):

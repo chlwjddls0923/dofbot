@@ -683,7 +683,8 @@ CHORD_FIT_CM = 0.8           # 그리퍼 최대 간격보다 이만큼 넓은 �
 CHORD_KEEP_CM = 0.8          # 지금 방향의 폭이 (최대 간격 - 이만큼) 이하면 방향을 바꾸지 않음
 AVOID_DEG = 20               # 실패한 손목 각도와 이만큼 안이면 같은 방향으로 봄
 BOX_RATIO = 0.85             # 가장 좁은 방향의 폭이 지금 방향 폭의 이 비율 이하일 때만 방향을 바꿈 (구긴 종이처럼 둥근 물체는 그대로)
-BOX_H = 2.5                  # 방향을 바꿔 가운데를 잡을 때 가정하는 물체 높이(cm). 닿은 높이가 1.5cm 넘게 높으면 다시 계산 (recheck)
+BIG_OVER_CM = 1.0            # 가장 좁은 방향의 폭이 그리퍼 최대 간격보다 이만큼 넘게 크면 '그리퍼보다 큰 물체' → 가운데를 잡음
+BOX_H = 4.0                  # 가운데를 잡을 때 가정하는 물체 높이(cm, 담배갑 2.2 ~ 우유팩 7 사이). 닿은 높이가 1.5cm 넘게 다르면 다시 계산 (recheck)
 
 
 def ground_scale(r):
@@ -1029,42 +1030,36 @@ def plan_grasp(obj, base, table, h_hint=0.0, force=False, others=(), rot=False):
         notes.append(f"화면 아래 끝에 조금만 보임 (높이 {obj['bbox'][3]:.0f}px, 로봇 바로 앞): 먼 쪽 끝 {r_top:.1f}cm - {SLIVER_IN_CM} = {r:.1f}cm 를 손가락 좌우로 수직으로 잡음")
         px, py = float(xs_s.mean()), float(r_to_y(r, table))
         wrist_est, stand, mid, h = 90, None, False, 0.0
-    # Task 2 (12/13): 각진 물체가 비스듬히 놓였거나 화면에 잘려 보이면 '둥근 물체 → 손목 90' 이 틀림.
-    #   물체 가운데를 지나는 방향별 폭(판 위 cm)을 재서, 지금 닫는 방향으로는 그리퍼에 안 들어가고 훨씬 좁은 방향이 들어가면
-    #   그 방향으로 닫고 잡을 점도 그 폭의 가운데로 옮김 ('로봇 쪽 끝 + 반폭' 은 비스듬한 상자에서 모서리 근처가 됨).
-    #   이 자리에서 실패한 손목 각도(AVOID_WRIST)와 같은 방향이면 다른 방향 중 가장 좁은 쪽으로 (사용자: "계속 같은 회전각으로 실패")
+    # Task 2 (12/13): 각진 물체가 비스듬히 놓였거나 화면에 잘려 보이면 '둥근 물체 → 손목 90, 로봇 쪽 끝 + 반폭' 이 틀림
+    #   (run_20261213_180230 7·19번: 비스듬한 우유팩에서 한 손가락이 팩 한가운데에 내려옴, 사용자 확인).
+    #   물체 가운데를 지나는 방향별 폭(판 위 cm) 중 가장 좁은 방향으로 닫고, 그 폭의 가운데를 잡음.
+    #   화면에 잘린 방향도 후보 (잰 길이는 실제보다 짧을 뿐). 8번: 잘린 방향을 빼서 긴 방향(15.2cm)을 골랐던 버그.
+    #   지금 방향보다 뚜렷이 좁을 때만 (BOX_RATIO) → 구긴 종이처럼 둥근 물체는 그대로 손목 90.
+    #   이 자리에서 실패한 손목 각도(AVOID_WRIST)가 '둥근 물체 규칙'의 각도였으면 덜 좁아도 가장 좁은 방향으로 바꿈
     box_dir, true_w, box_mid = None, None, False
     if BOX_WRIST and not soft and stand is None and not sliver and obj.get('name') != 'plastic' and not obj.get('far_view'):
         ys_m, xs_m = np.nonzero(mask)
         cxm, cym = float(xs_m.mean()), float(ys_m.mean())
         hb = h_hint if h_hint > 0 else BOX_H
         if mask[int(cym), int(cxm)]:
-            ch = chord_dirs(mask, cxm, cym, correct_height(y_to_r(cym, table), hb))
+            ch = chord_dirs(mask, cxm, cym, correct_height(y_to_r(cym, table), hb / 2))
             cur_img = float(sa) if long_obj else float(wrist_est - 90)          # 지금 계획의 닫는 방향 (화면 각도)
             cur = min(ch, key=lambda t: wrist_diff(t[0], cur_img))
-            cur_len = float('inf') if cur[3] else cur[1]
-            gmax = grip_gap(10)
-            fit = [t for t in ch if not t[3]]
-            best = min(fit, key=lambda t: t[1]) if fit else None
+            best = min(ch, key=lambda t: (t[1], t[3]))                            # 가장 좁은 방향 (잘린 것도 포함)
             w_of = lambda t: int(round(90 + t[2])) % 180                          # 판 위 방향 → 손목 각도
-            pick = None
-            if (best is not None and cur_len > gmax - CHORD_KEEP_CM and best[1] <= gmax + CHORD_FIT_CM
-                    and best[1] <= BOX_RATIO * cur_len):
-                pick = best
-                notes.append(f"각진 물체: 손목 {wrist_est} 방향은 가운데 폭이 {'화면 밖까지' if cur[3] else '%.1fcm' % cur[1]} 라 그리퍼({gmax:.1f}cm)에 "
-                             f"안 들어감 → 폭 {best[1]:.1f}cm 방향(손목 {w_of(best)})으로 가운데를 잡음")
-            if AVOID_WRIST is not None and wrist_diff(w_of(pick) if pick else wrist_est, AVOID_WRIST) < AVOID_DEG:
-                alt = [t for t in fit if wrist_diff(w_of(t), AVOID_WRIST) >= 30]
-                if alt:
-                    pick = min(alt, key=lambda t: t[1])
-                    notes.append(f'이 자리에서 손목 {AVOID_WRIST} 로 실패 → 다른 방향 중 가장 좁은 쪽 (폭 {pick[1]:.1f}cm, 손목 {w_of(pick)}), 가운데를 잡음')
-            if pick is not None:
-                px, py = float(pick[4][0]), float(pick[4][1])
-                r = correct_height(y_to_r(py, table), hb)
+            retry = AVOID_WRIST is not None and wrist_diff(wrist_est, AVOID_WRIST) < AVOID_DEG and wrist_diff(w_of(best), AVOID_WRIST) >= 30
+            big = best[1] > grip_gap(10) + BIG_OVER_CM                          # 어느 방향으로도 그리퍼에 안 들어가는 큰 물체
+            if best[1] <= BOX_RATIO * cur[1] or retry or big:
+                box_dir, true_w = best, (None if best[3] else best[1])
+                notes.append(f"각진 물체: 가운데 폭이 손목 {wrist_est} 방향 {cur[1]:.1f}cm{'(화면에 잘림)' if cur[3] else ''}, "
+                             f"가장 좁은 방향 {best[1]:.1f}cm{'(화면에 잘림)' if best[3] else ''} → 손목 {w_of(best)} 로 그 폭의 가운데를 잡음"
+                             + (f' (손목 {AVOID_WRIST} 로 실패한 자리)' if retry else '')
+                             + (' (그리퍼보다 큰 물체: 두 손가락이 윗면 양쪽에 대칭으로 내려와 눌러 쥠)' if big else ''))
+                px, py = float(best[4][0]), float(best[4][1])
+                r = correct_height(y_to_r(py, table), hb / 2)
                 h, h_assumed, box_mid = hb, not h_hint > 0, True
-                notes.append(f"거리: 그 폭의 가운데 (높이 {hb:.1f}cm {'가정' if h_assumed else '잰 값'}) {r:.1f}cm")
-                box_dir, true_w = pick, pick[1]
-                wrist_est = w_of(pick)
+                notes.append(f"거리: 그 폭의 가운데 (높이 {hb:.1f}cm {'가정' if h_assumed else '잰 값'}의 절반만큼 보정) {r:.1f}cm")
+                wrist_est = w_of(best)
         iy, ix = int(round(py)), int(round(px))
         if box_dir is None and 0 <= iy < FRAME_H and 0 <= ix < FRAME_W and mask[iy, ix]:
             c0 = min(chord_dirs(mask, px, py, r, 15), key=lambda t: wrist_diff(t[0], float(sa) if long_obj else float(wrist_est - 90)))

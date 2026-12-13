@@ -69,7 +69,7 @@ SLIVER_PX = ag.SLIVER_PX      # 화면 아래 끝에 닿은 물체가 이만큼�
                               # (12/13 151346: 로봇 바로 앞 요구르트병이 36px 띠만 보였는데 누운 컵으로 계산 → 그리퍼가 병에 들어감.
                               #  저장 사진 207개: 조각 34~52px, 제대로 보이는 물체 79px 이상)
 RIGID_SETTLE_HOLD = 5   # 12/13 플라스틱(단단함)은 멈춘 각도 + 5 로만 쥠 (컵 소리)
-TASK2_SURE_CONF = 0.85        # --task2: YOLO 확신도가 이 이상이면 Claude 답을 기다리지 않고 잡음 (답은 놓기 전에 씀)
+TASK2_SURE_CONF = 0.93        # --task2: YOLO 확신도가 이 이상이면 YOLO 종류 그대로, 아래면 Claude 에 물음
 TASK2_LATE_WAIT_S = 3.0       # 놓기 직전에 Claude 답이 아직 없으면 이만큼만 더 기다리고 YOLO 종류로 놓음
 TASK2_CONF = 0.25             # --task2: 학습 안 한 물체는 확신도가 낮게 나옴 (12/13 초록 상자 0.38, 페트병·빨간 봉지는 0.5 이상)
 
@@ -188,8 +188,8 @@ def run(args):
     if args.task2:
         from claude_cls import ClaudeClassifier
         cls_api = ClaudeClassifier()           # 키가 없으면 여기서 멈춤 (~/choi/.anthropic.env)
-        print(f'Task 2: YOLO 확신도 {args.conf} 이상을 물체로 봄. 종류는 Claude ({cls_api.model}): 확신도 {TASK2_SURE_CONF} 미만이면 답을 기다리고, '
-              f'그 이상이면 잡는 동안 물어봄 — ' + cls_api.warmup())
+        print(f'Task 2: YOLO 확신도 {args.conf} 이상을 물체로 봄. 종류는 확신도 {TASK2_SURE_CONF} 이상이면 YOLO 그대로, '
+              f'아래면 Claude ({cls_api.model}) — ' + cls_api.warmup())
     bins = load_bins()
     table = load_table()
     force_cls = set(args.force_cls or [])
@@ -363,29 +363,26 @@ def run(args):
             yolo_cls, api, fut = cls, None, None
             y_conf = float(obj0.get('conf') or obj.get('conf') or 0)
             if cls_api is not None:
-                box = obj0.get('box') or obj['box']        # 앞 보기로 합친 물체는 다른 사진 좌표라 원래 상자
-                label, info = next(((lab, {'sec': 0.0, 'cached': True}) for q, lab in known if math.dist(q, xy) < SAME_SPOT_CM), (None, None))
-                if label is not None:
-                    print(f'  Claude: {label} (이 자리 물체에 이미 물어본 답)')
-                elif y_conf >= TASK2_SURE_CONF:
-                    # 확신도가 높으면 기다리지 않고 잡으러 감. Claude 에는 지금 물어 두고 놓기 직전에 답을 씀 (시간 손해 없음)
-                    fut = pool.submit(cls_api, img.copy(), box)
-                    print(f'  YOLO {yolo_cls} {y_conf:.2f} (확신도 {TASK2_SURE_CONF} 이상) → Claude 답을 기다리지 않고 잡음, 놓기 전에 확인')
+                # 12/13 사진 86장 (처음 보는 물건 57 + 학습한 물건 29): YOLO 72, Claude 83 정답.
+                #   답이 다를 때 확신도 0.93 미만은 12번 모두 Claude 가 맞고, 0.93 이상(42장)은 YOLO 41·Claude 40 → 0.93 이상은 YOLO 그대로 (84/86)
+                #   자리별로 받은 답을 다시 쓰던 것은 뺌 (180230: 우유팩의 답 paper 가 같은 자리에 온 비닐봉지에 붙어 종이 칸으로 감)
+                if y_conf >= TASK2_SURE_CONF:
+                    print(f'  YOLO {yolo_cls} {y_conf:.2f} (확신도 {TASK2_SURE_CONF} 이상) → YOLO 종류 그대로 (Claude 에 묻지 않음)')
+                    api = {'label': None, 'yolo': yolo_cls, 'yolo_conf': y_conf, 'skipped': True}
                 else:
+                    box = obj0.get('box') or obj['box']    # 앞 보기로 합친 물체는 다른 사진 좌표라 원래 상자
                     label, info, shot = cls_api(img, box)
                     log.save(f'try{k}_claude.jpg', shot)
+                    api = {'label': label, 'yolo': yolo_cls, 'yolo_conf': y_conf} | info
                     if label is None:
                         print(f"  Claude 분류 실패 ({info.get('err') or info.get('stop') or info.get('text')}) → YOLO 종류 {cls} 로 대신함")
                     else:
-                        known.append((xy, label))
-                        print(f"  YOLO {yolo_cls} {y_conf:.2f} (확신도 낮음) → Claude: {label} ({info['sec']}s)")
-                if info is not None:
-                    api = {'label': label, 'yolo': yolo_cls, 'yolo_conf': y_conf} | info
-                if label is not None and label != cls:     # 종류에 따라 잡는 방법이 다름 (비닐: 보이는 가운데·끝까지 닫기 등)
-                    obj = dict(obj, name=label)
-                    cls = label
-                    others = [q for q in objs if q is not obj0]
-                    plan = plan_grasp(obj, base, tbl, h_hint, forced, others, rot=rot)
+                        print(f"  YOLO {yolo_cls} {y_conf:.2f} → Claude: {label} ({info['sec']}s)")
+                        if label != cls:                   # 종류에 따라 잡는 방법이 다름 (비닐: 보이는 가운데·끝까지 닫기 등)
+                            obj = dict(obj, name=label)
+                            cls = label
+                            others = [q for q in objs if q is not obj0]
+                            plan = plan_grasp(obj, base, tbl, h_hint, forced, others, rot=rot)
             log.save(f'try{k}_target.jpg', draw_plan(img, obj, plan))
             log.save(f'try{k}_raw.jpg', img)                              # 표시 없는 원본: 계산 바꾼 뒤 다시 돌려볼 때
             print(f"  {describe(obj)}")
