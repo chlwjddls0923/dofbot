@@ -825,10 +825,15 @@
 - 한계: 카메라·서보 통신을 뺀 측정. 실제 실행 프로그램의 메모리는 따로 재지 않음
 
 ### 6-28. 10쪽 보고서 (12/13 21:3x, 사용자 "양식 맞춰서 … 구글드라이브 doc로 작성해서 저장해줘")
-- 구글 문서: https://docs.google.com/document/d/1238hvVvj_j0nVyKHJHRStKHtgvwNe7wW0uFmdb37ig8/edit (원본 `report/final_report.html`)
-- 양식: 예시 `Final_Report_Team5_KOR.pdf` (a~f 절, 표 11개, 식 4개, 참고문헌 15개). 한 단 기준 약 7쪽
-- 사용자가 채울 곳(노란색): 팀 번호·이름, Fig. 1 그림. 두 단은 문서에서 서식 → 열
-- 평가 뒤 고칠 곳: Table 9(로봇 실행 결과), e.2 의 세운 컵 문장
+- 1차(한 단, HTML 로 올림): 절 구성이 예시와 달랐음 → 사용자 "보고서 구조도 내가 참고하라는거랑 똑같이 맞춰"
+- 2차(두 단): https://docs.google.com/document/d/1qP5WjhQNcJmhRVsi7UXabBpDQFa98IMII9yVMsqTGnQ/edit
+  - 원본: `report/final_report.docx` (만드는 스크립트 `report/final_report_src/build.js`, 그림 `report/final_report_src/fig/`). `npm install docx` 뒤 `node build.js`
+  - 예시 `Final_Report_Team5_KOR.pdf` 와 같은 구성: 제목부(한 단) + 본문 두 단, a.1 과제 정의 · a.2 평가 방식 · a.3 핵심 문제와 접근 전략 · a.4 핵심 결과 / b.1 · b.2 추가 검증 데이터 · b.3 모델 / c.1 전체 구조 … c.10 안전장치 · c.11 실행 환경과 재현 방법 · c.12 구현 검증 · c.13 개발 과정 / d.1 ~ d.5 제외한 방법 / e.1 결론 · e.2 한계 · e.3 개선 방안 / f. References
+  - 표 13개, 그림 4개(처리 단계, 높이에 의한 거리 오차, 잡기 계획 화면, 구간별 시간), 식 4개, 참고문헌 15개
+  - 구글 문서 연결만으로는 내용을 못 고침 → 고칠 때는 build.js 를 고쳐 새 문서로 올림. 이전 문서 2개는 제목에 '[이전 초안 …]' 을 붙여 둠 (사용자가 지움)
+- 사용자가 채울 곳: 팀 번호·이름(노란색)
+- 평가 뒤 고칠 곳: Table 9(로봇 실행 결과), e.2 의 세운 컵 문장, Table 4 의 커밋 수
+- 확인 못 한 것: 구글 문서에서 두 단·그림이 실제로 어떻게 보이는지 (맥에 워드·리브레오피스가 없어 렌더링을 못 봄)
 
 ## 7. 남은 일 / 결과 채울 곳
 - [x] 책상 재측정 결과 → table_floor.json (파이 커밋 e58bfb0), 6-2·6-3 표 갱신 (12/13 오후 자 실측값으로 다시 교체, 6-5)

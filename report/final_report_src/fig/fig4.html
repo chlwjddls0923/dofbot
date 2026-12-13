@@ -1,0 +1,27 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+html,body{margin:0;background:#fff}
+svg{display:block;font-family:"Apple SD Gothic Neo","Noto Sans KR",sans-serif}
+.t{font-size:12px;font-weight:700;fill:#191919}.l{font-size:10.5px;fill:#191919}.g{font-size:10px;fill:#666}.v{font-size:10px;fill:#191919;text-anchor:middle}
+</style></head><body>
+<svg id="c" width="520" height="212" viewBox="0 0 520 212" xmlns="http://www.w3.org/2000/svg"></svg>
+<script>
+const NS='http://www.w3.org/2000/svg', svg=document.getElementById('c');
+const el=(n,a,txt)=>{const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);if(txt!==undefined)e.textContent=txt;svg.appendChild(e);return e;};
+const stages=['찾기','분류·계획','잡기','확인','놓기'], colors=['#257de0','#f47230','#00b894','#f2a600','#ee7fac'];
+const rows=[{name:'Task 1-2',sub:'학습한 물건, 6개 평균',v:[3.6,0.0,5.5,1.1,5.0],tot:15.2},{name:'Task 2',sub:'처음 보는 물건, 7개 평균',v:[3.6,2.0,8.0,1.0,5.8],tot:20.5}];
+const x0=118, x1=500, max=22, sx=(x1-x0)/max, bh=30;
+el('text',{x:8,y:16,class:'t'},'물체 1개를 옮기는 시간의 구간별 구성 (초)');
+let lx=118; stages.forEach((s,i)=>{el('rect',{x:lx,y:27,width:10,height:10,rx:2,fill:colors[i]});const t=el('text',{x:lx+14,y:36,class:'l'},s);lx+=14+s.length*11+16;});
+for(let t=0;t<=20;t+=5){const x=x0+t*sx;el('line',{x1:x,y1:52,x2:x,y2:168,stroke:t?'#e3e3e3':'#191919','stroke-width':1});el('text',{x:x,y:182,class:'g','text-anchor':'middle'},t);}
+el('text',{x:x1,y:198,class:'g','text-anchor':'end'},'각 실행에서 옮긴 물체의 평균. 값은 [Table 10]과 같음');
+rows.forEach((r,ri)=>{const y=62+ri*56;
+  el('text',{x:x0-8,y:y+14,class:'l','text-anchor':'end','font-weight':700},r.name);
+  el('text',{x:x0-8,y:y+27,class:'g','text-anchor':'end'},r.sub);
+  let x=x0, tot=r.tot, last=r.v.length-1;
+  r.v.forEach((v,i)=>{ if(v<=0) return; const w=v*sx, gap=(i===last)?0:2;
+    if(i===last){el('path',{d:`M${x},${y} h${w-4} a4,4 0 0 1 4,4 v${bh-8} a4,4 0 0 1 -4,4 h${-(w-4)} z`,fill:colors[i]});}
+    else el('rect',{x:x,y:y,width:w-gap,height:bh,fill:colors[i]});
+    el('text',{x:x+(w-gap)/2,y:(w>=24)?y+bh/2+4:y-3,class:'v'},v.toFixed(1)); x+=w;});
+  el('text',{x:x+6,y:y+bh/2+4,class:'l','font-weight':700},tot.toFixed(1));
+});
+</script></body></html>
