@@ -76,6 +76,10 @@ GRIP_CATCH_DEG = 5    # 그리퍼가 명령의 이만큼 안까지 따라오면 
 TABLE_FLOOR_FILE = os.path.join(HERE, 'table_floor.json')
 FLOOR_MARGIN = 0.2    # (12/13 오후부터 안 씀: 바닥 한계는 책상 + GRIP_CLEAR) 책상보다 이만큼 아래까지만 명령 (12/13 0.5 → 0.2: 판을 누르면 로봇 몸통이 들리거나(고정이 떨어짐)
                       #   붙어 있으면 관절 서보가 판을 밀며 드르륵. 판 높이를 실측했으니 눌러서 닿음을 확인할 필요 없음)
+FINGER_DROP = [(10, 0.0), (50, 1.0), (130, 3.1), (150, 3.1), (165, 3.5), (170, 3.6)]
+# 12/13 사용자 자 실측 (results/board_manual_20261213.json): 그리퍼를 닫으면 손끝이 호를 그리며 내려옴.
+#   활짝(10) 기준 내려온 양 cm. 50 → 1.0, 130 → 3.1, 150 → 3.0, 165 → 3.5 (150 은 130 이상으로 맞춤, 170 은 늘린 값)
+#   그래서 '판 + 0.3' 에서 벌린 채 닫으면 손끝이 판을 3cm 넘게 파고들어 갈렸음 → 닫을 높이에 이만큼 더함
 BACKOFF_SETTLE_S = 0.3  # 물체에 닿아 올린 뒤 닫기 전에 더 기다림 (명령 0.2초 + 0.15초 만에 닫으면 덜 올라온 채 닫힘)
 GRIP_CLEAR = 0.3      # 그리퍼를 닫는 높이는 항상 '책상 + 이만큼' 이상 (12/13 빈 우드락 시험: 판 -0.5 에서 닫으면 손가락이 판에
                       #   끌려 75도에서 막히고 몸통이 들림, 판 +0.14 에서는 끝까지 닫힘. 과자봉지 2번 실패도 같은 원인)
@@ -140,6 +144,17 @@ def table_floor(r):
         if r <= r1:
             return z0 + (z1 - z0) * (r - r0) / (r1 - r0)
     return _TABLE[-1][1]
+
+
+def finger_drop(g):
+    """그리퍼 각도 g 에서 손끝이 활짝(10)일 때보다 내려온 양 (cm), FINGER_DROP 선형 보간"""
+    pts = FINGER_DROP
+    if g <= pts[0][0]:
+        return pts[0][1]
+    for (g0, d0), (g1, d1) in zip(pts, pts[1:]):
+        if g <= g1:
+            return d0 + (d1 - d0) * (g - g0) / (g1 - g0)
+    return pts[-1][1]
 
 
 def close_grip(arm, q5, close, log=print, hold=None):
@@ -273,7 +288,8 @@ def grasp(arm, b, r, w, close=GRIP_CLOSE, grip=True, allow_tilt=False, from_top=
     if tf is not None:
         # 기울여 잡을 때 손목이 90이 아니면 낮은 손가락이 그리퍼 중심보다 dz/2 아래 → 그만큼 위에서 멈춤
         tdz = (p['dz'] or 0) / 2 if not from_top and mode in ('tilt', 'forced_tilt') and p.get('dz') else 0
-        grip_min = round(tf + tdz + GRIP_CLEAR, 2)
+        drop = finger_drop(close) - finger_drop(open_angle)   # 벌린 각도 → 닫기 명령까지 손끝이 내려오는 양
+        grip_min = round(tf + tdz + GRIP_CLEAR + drop, 2)      # 다 닫혀도 손끝이 판 + GRIP_CLEAR 에서 멈춤
         # 12/13: 판을 눌러서 닿음을 확인하지 않음. 바닥 한계 = 판 + GRIP_CLEAR (예전: 판 - FLOOR_MARGIN)
         #   우드락 닫기 시험(results/foam_test_20261213_124650.json, 같은 잡는 높이 -3.04):
         #   ① 판을 눌러 '닿음'으로 본 뒤 0.46cm 올려 닫음 → 88도에서 걸려 갈리는 소리 (사용자 확인)
@@ -281,7 +297,7 @@ def grasp(arm, b, r, w, close=GRIP_CLOSE, grip=True, allow_tilt=False, from_top=
         #   눌렸던 팔은 올려도 기어 유격만큼 덜 올라가 손가락이 판에 붙은 채 닫힘. 처음 코드(main)는 판을 이렇게 누르지 않았음
         #   (12/12 저녁 base_dz 로 닿음 판정이 둔해져 더 깊이 누름)
         if grip_min > floor:
-            log(f'책상 높이 {tf:.2f}cm (실측) → {grip_min}cm 보다 낮게는 안 내려감 (판을 누르지 않음)')
+            log(f'책상 높이 {tf:.2f}cm (실측) + 여유 {GRIP_CLEAR} + 닫힐 때 손끝 내려옴 {drop:.1f} → {grip_min}cm 보다 낮게는 안 내려감')
             floor = grip_min
     hz = hover_z(r)
     log(f'물체 위 {hz}cm로 이동' + ('' if hz == HOVER_Z else f' (가까워서 {HOVER_Z}cm까지 못 올라감)'))
