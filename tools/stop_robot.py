@@ -1,9 +1,10 @@
 #!/home/pi/choi/.venv-yolo11/bin/python
 """
 로봇 프로그램을 바로 멈추고 팔을 그 자리에 세움. 맥 터미널에서:
-  ssh dofbot ~/choi/dofbot/tools/stop_robot.py          # 멈추기 (바로 강제 종료 → 팔 고정)
-  ssh dofbot ~/choi/dofbot/tools/stop_robot.py --dry    # 팔·프로그램에 손대지 않고 무엇을 할지만 출력
-  ssh dofbot ~/choi/dofbot/tools/stop_robot.py --gentle # Ctrl+C 처럼 정리할 시간을 줌 (프로그램이 팔을 관찰 자세로 옮길 수 있음)
+  (주의: ~ 를 쓰면 맥이 자기 홈(/Users/...)으로 바꿔 보내서 "No such file" 로 실패함. 절대경로로 칠 것)
+  ssh dofbot /home/pi/choi/dofbot/tools/stop_robot.py          # 멈추기 (바로 강제 종료 → 팔 고정)
+  ssh dofbot /home/pi/choi/dofbot/tools/stop_robot.py --dry    # 팔·프로그램에 손대지 않고 무엇을 할지만 출력
+  ssh dofbot /home/pi/choi/dofbot/tools/stop_robot.py --gentle # Ctrl+C 처럼 정리할 시간을 줌 (프로그램이 팔을 관찰 자세로 옮길 수 있음)
 
 멈추는 대상 (12/13 고침: 예전엔 정해진 파일 이름만 찾아서, 이름이 다른 시험 프로그램은 "없음"으로 나오고 계속 돌았음)
   - 팔과 통신 중인(/dev/i2c-* 를 연) 파이썬 프로그램 전부. 단 OLED 화면 프로그램(yahboom_oled)은 뺌
