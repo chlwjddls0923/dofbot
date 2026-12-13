@@ -53,6 +53,10 @@ FWD = tuple(ik_fixed(_OBS_R + 4.0, _OBS_Z, _OBS_A))   # 8cm 는 두 사진이 �
 FAR_MIN_MATCH = 10
 FWD_DR = fk(*FWD)[0] - _OBS_R
 SCAN_BASES = list(range(45, 136, 15))   # 135도 넘으면 다른 책상이 보임
+# 12/13 사용자: "탐색은 왼쪽 위부터 오른쪽 아래로 ㄹ 모양" (가운데 한 줄만 좌우로 돌아 같은 곳만 보고, 먼 물체는 화면 위 끝이라
+#   거리가 표 밖 연장으로 계산됨) → 먼 줄(앞 보기 자세) 1번 135(왼쪽)→45, 가까운 줄(관찰 자세) 45→135. False 면 예전처럼 한 줄
+SCAN_ROWS = True
+VIEW_DR = 0.0                # 지금 계획하는 사진이 앞 보기 자세에서 찍혔으면 FWD_DR (px_per_cm·correct_height 의 카메라 위치가 그만큼 앞)
 BASE_RANGE = (30, 150)       # capture_sweep.LIMITS[1]
 FRAME_W, FRAME_H = 640, 480
 PX_PER_DEG = 17.0            # 1번 1도 ≈ 화면 17px (11/27 스캔)
@@ -187,11 +191,11 @@ def r_to_y(r, table):
 
 
 def correct_height(r_flat, h):
-    return r_flat - (r_flat - CAM_R) * h / CAM_Z if h > 0 else r_flat
+    return r_flat - (r_flat - CAM_R - VIEW_DR) * h / CAM_Z if h > 0 else r_flat
 
 
 def px_per_cm(r):
-    return PX_PER_CM_K / max(r, 5.0)
+    return PX_PER_CM_K / max(r - VIEW_DR, 5.0)     # 화면 크기는 카메라에서의 거리로 정해짐 (앞 보기면 카메라가 VIEW_DR 앞)
 
 
 def grip_gap(angle):
@@ -438,13 +442,17 @@ def detect_objects_yolo(img, det, near_y=NEAR_Y):
 _LAST_FIND = [None, None, None]
 
 
-def find_objects(img, near_y=NEAR_Y):
+def find_objects(img, near_y=NEAR_Y, dr=0.0):
     """--model을 주면 YOLO, 아니면 규칙 방식. 같은 사진을 다시 물으면 앞 결과를 돌려줌 (YOLO 0.75s 절약).
-    near_y: 아래끝이 이보다 위(먼 곳)인 물체는 뺌."""
+    near_y: 아래끝이 이보다 위(먼 곳)인 물체는 뺌.
+    dr: 사진을 찍은 카메라가 관찰 자세보다 앞으로 간 거리 (앞 보기 자세 = FWD_DR). 물체에 'dr' 로 적음 → 거리 = y_to_r + dr"""
     if _LAST_FIND[0] is img and _LAST_FIND[1] == near_y:
-        return _LAST_FIND[2]
-    objs = detect_objects_yolo(img, DETECTOR, near_y) if DETECTOR is not None else detect_objects(img, near_y=near_y)
-    _LAST_FIND[:] = [img, near_y, objs]
+        objs = _LAST_FIND[2]
+    else:
+        objs = detect_objects_yolo(img, DETECTOR, near_y) if DETECTOR is not None else detect_objects(img, near_y=near_y)
+        _LAST_FIND[:] = [img, near_y, objs]
+    for o in objs:
+        o['dr'] = dr
     return objs
 
 
@@ -456,6 +464,8 @@ def at_edge(o):
 
 def needs_far_view(obj):
     """긴 물체인데 먼 끝이 화면 위로 잘렸나 → 앞 보기로 전체를 봐야 중간을 알 수 있음."""
+    if obj.get('dr'):                            # 이미 앞 보기 자세에서 찍은 사진 (ㄹ 둘러보기 먼 줄)
+        return False
     _, _, lp, sp = rect_angles(obj['hull'])
     return lp / max(sp, 1) >= ELONGATED and obj['hull'][:, 0, 1].min() <= 2
 
@@ -578,6 +588,78 @@ def near_edge_line(mask, cx, table):
     return res <= EDGE_STRAIGHT_PX, alpha, r_e
 
 
+CUP_AXIS_SIDES = True        # 12/13 자른 컵: 축 방향 = 양쪽 옆선이 둘 다 곧은 방향 (아래 cup_axis)
+CUP_RADIAL_DEG = 45          # 컵 축이 책상 위에서 로봇 쪽으로 이 각도보다 서 있으면(앞뒤로 누움) 축에 직각으로(좌우로) 닫음
+CUP_LEN = 5.3                # 자른 컵 길이 (입구~바닥, 사용자 실측 세로 5.3cm)
+CUP_AXIS_MARGIN = 2.0        # 축 방향 판정: 직각 방향 점수와 이만큼(px) 이상 차이 나야 믿음
+CUP_AXIS_MAX_RES = 6.0       # 옆선 직선 잔차가 이보다 크면 곧은 옆선이 없는 것으로 봄
+CUP_CUT_LW = 0.8             # 화면 아래로 잘린 컵이 '앞뒤로 누움'으로 나와도 축 방향 길이/폭이 이보다 작으면 옆으로 누운 컵
+                             # (잘린 컵은 두 방향 모두 사각형으로 보임. 옆으로 누운 컵은 윗부분 띠만 보여 0.42~0.56, 앞뒤로 누운 컵 1.11)
+CUP_AXIS_ONE_SIDE = 3.0      # 옆선이 한쪽만 보이는 방향의 벌점 px. 12/13 150632: 앞이 잘린 컵에서 양 옆선(0.2px) 대 위 변 하나(0.5+1.0) → 불확실로 예전 규칙(손목 0) → 손가락이 입구에 걸림
+
+
+def cup_axis(mask, table):
+    """누운 컵의 축 방향 → dict(alpha=책상 위 축 방향(도, near_edge_line 과 같은 기준: 0 = 로봇 앞에 가로, + = 오른쪽 끝이 가까움),
+    th=화면 각도, res=옆선 잔차 px, perp=직각 방향 잔차, sides=쓴 옆선 수) 또는 None.
+    12/13 자른 컵(run_20261213_144906): 입구가 로봇 쪽인 컵의 아래 가장자리(입구 테의 호)가 곧게 보여 옆으로 누운 것으로 봄
+      → 손목 9 = 컵 길이 방향으로 닫아 한 손가락이 입구 구멍으로 들어감 (사용자 "자른 후에는 반드시 지름 방향으로 잡아야 돼").
+    컵 축을 따라가는 두 옆선(몸통의 직선)은 원근이 있어도 사진에서 곧은 선 → 화면 각도를 5도씩 돌려 가며
+    그 방향을 따라 윤곽의 양쪽 경계(가운데 60% 구간)에 직선을 맞추고, 둘 다 가장 곧은 방향을 축으로 봄.
+    직각 방향은 입구 테(옆에서 보면 곧음)와 둥근 바닥이라 둘 다 곧지는 않음. 화면 끝에 걸린 경계는 뺌."""
+    cs, _ = cv2.findContours(mask.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    if not cs:
+        return None
+    p = max(cs, key=cv2.contourArea)[:, 0, :].astype(float)
+    border = (p[:, 0] <= 2) | (p[:, 0] >= FRAME_W - 3) | (p[:, 1] <= 2) | (p[:, 1] >= FRAME_H - 3)
+    scores = {}
+    for th in range(0, 180, 5):
+        u = np.array([math.cos(math.radians(th)), math.sin(math.radians(th))])
+        t, s = p @ u, p @ np.array([-u[1], u[0]])
+        t0, L = t.min(), t.max() - t.min()
+        if L < 40:
+            continue
+        edges = np.arange(t0 + 0.2 * L, t0 + 0.8 * L, 4.0)
+        b = np.digitize(t, edges) - 1
+        res = []
+        for pick in (np.argmin, np.argmax):
+            ts, ss = [], []
+            for k in range(len(edges) - 1):
+                idx = np.nonzero(b == k)[0]
+                if len(idx) == 0:
+                    continue
+                j = idx[pick(s[idx])]
+                if not border[j]:
+                    ts.append(edges[k] + 2.0)
+                    ss.append(s[j])
+            if len(ts) >= max(6, 0.6 * (len(edges) - 1)):
+                cf = np.polyfit(ts, ss, 1)
+                res.append(float(np.sqrt(np.mean((np.polyval(cf, ts) - np.array(ss)) ** 2))))
+        if res:
+            scores[th] = (max(res) + (0.0 if len(res) == 2 else CUP_AXIS_ONE_SIDE), len(res))   # 한쪽만 보이면 불리하게
+    if not scores:
+        return None
+    th = min(scores, key=lambda a: scores[a][0])
+    res, n = scores[th]
+    perp = scores.get((th + 90) % 180, (float('inf'), 0))[0]
+    # 화면 축 → 책상 위 각도: 축 위 두 점을 판 좌표(가로 cm, 거리 cm)로 바꿔 방향을 잼
+    ys, xs = np.nonzero(mask)
+    c = np.array([xs.mean(), ys.mean()])
+    d = 30 * np.array([math.cos(math.radians(th)), math.sin(math.radians(th))])
+    pts = []
+    for q in (c - d, c + d):
+        rr = y_to_r(float(q[1]), table)
+        pts.append(((q[0] - FRAME_W / 2) / px_per_cm(rr), rr))
+    (xa, ra), (xb, rb) = sorted(pts)                       # 왼쪽 점, 오른쪽 점
+    alpha = math.degrees(math.atan2(ra - rb, xb - xa))     # 오른쪽 끝이 가까우면(rb 작음) +
+    if alpha > 90:
+        alpha -= 180
+    elif alpha <= -90:
+        alpha += 180
+    u = np.array([math.cos(math.radians(th)), math.sin(math.radians(th))])
+    lw = float(np.ptp(p @ u) / max(np.ptp(p @ np.array([-u[1], u[0]])), 1))   # 축 방향 길이 / 직각 폭 (사진 px)
+    return dict(alpha=alpha, th=th, res=round(res, 1), perp=round(perp, 1), sides=n, c=c, lw=round(lw, 2))
+
+
 def plan_grasp(obj, base, table, h_hint=0.0, force=False, others=(), rot=False):
     """rot: 둥근 플라스틱(컵)을 지난번 방향으로 닫았더니 물체 위에서 닿고 아무것도 안 잡혔음 → 손목을 90도 돌려 계획."""
     la, sa, long_px, short_px = rect_angles(obj['hull'])
@@ -694,6 +776,7 @@ def plan_grasp(obj, base, table, h_hint=0.0, force=False, others=(), rot=False):
             py = float(r_to_y(r, table))     # 표시(빨간 점)와 옆 물체 검사를 실제로 잡는 자리에서 (예전엔 윤곽 중심에 그려 4~5cm 어긋나 보임)
         else:
             r = r_flat
+        cup_rad = False
         if obj.get('name') == 'plastic':
             # 둥근 플라스틱(컵): 어느 쪽으로 누웠는지에 따라 손가락 방향이 달라야 함 (컵 지름 방향으로 닫아야 쥐어짐)
             #   - 로봇 쪽 가장자리가 곧으면 옆으로 누운 것(옆면이 로봇 쪽) → 가장자리에 직각으로 닫고, 가장자리에서 컵 반지름만큼 안쪽
@@ -701,7 +784,39 @@ def plan_grasp(obj, base, table, h_hint=0.0, force=False, others=(), rot=False):
             #   - rot: 그렇게 닫았는데 물체 위에서 닿고 아무것도 안 잡혔으면 다음엔 90도 돌려서
             edge = near_edge_line(mask, obj['cx'], table)
             cup_edge = False
-            if edge is not None and edge[0] and abs(edge[1]) <= 60 and not rot:
+            ax = cup_axis(mask, table) if CUP_AXIS_SIDES and not rot else None
+            if ax is not None and not (ax['res'] <= CUP_AXIS_MAX_RES and ax['perp'] - ax['res'] >= CUP_AXIS_MARGIN):
+                notes.append(f"컵 축 방향 불확실 (옆선 잔차 {ax['res']}px, 직각 {ax['perp']}px) → 예전 규칙")
+                ax = None
+            if ax is not None and abs(ax['alpha']) > CUP_RADIAL_DEG and obj['touches_bottom'] and ax['lw'] < CUP_CUT_LW:
+                al0 = ax['alpha']
+                ax['alpha'] = al0 - 90 if al0 > 0 else al0 + 90
+                notes.append(f"컵이 화면 아래로 잘림, 보이는 길이/폭 {ax['lw']} < {CUP_CUT_LW} (윗부분 띠만 보임) → 옆으로 누운 컵으로 봄 "
+                             f"(축 {al0:.0f} → {ax['alpha']:.0f}도)")
+            if ax is not None and abs(ax['alpha']) > CUP_RADIAL_DEG:
+                # 앞뒤로 누운 컵 (입구나 바닥이 로봇 쪽): 아래 가장자리는 입구·바닥 원의 호인데 곧게 보일 수 있음 (12/13 144906)
+                #   → 축에 직각(지름 방향)으로 닫고, 컵 길이의 가운데를 잡음. 로봇 쪽 끝(판에 닿음)이 보이면 거기서, 잘렸으면 먼 끝에서 잼
+                cup_rad = True
+                al = ax['alpha']
+                wrist_est = int(round(al)) % 180
+                half_r = CUP_LEN / 2 * abs(math.sin(math.radians(al))) + CUP_R * abs(math.cos(math.radians(al)))
+                if not obj['touches_bottom']:
+                    r_n = y_to_r(float(obj['bottom']), table)
+                    r = r_n + half_r + CUP_REACH_ADD
+                    how = f'로봇 쪽 끝 {r_n:.1f} + {half_r:.1f} + 팔 보정 {CUP_REACH_ADD}'
+                else:
+                    y_top = float(np.nonzero(mask.any(axis=1))[0].min())
+                    r_f = correct_height(y_to_r(y_top, table), 2 * CUP_R)
+                    r = r_f - half_r + CUP_REACH_ADD
+                    how = f'로봇 쪽이 화면 밖 → 먼 끝 윗면(y {y_top:.0f}, 높이 {2 * CUP_R:.0f}cm 보정 {r_f:.1f}) - {half_r:.1f} + {CUP_REACH_ADD}'
+                py = float(r_to_y(r, table))
+                th = math.radians(ax['th'])
+                if abs(math.sin(th)) > 0.3:                     # 화면에서 비스듬한 축: 잡을 줄(py)에서 축 위의 가로 위치
+                    px = float(ax['c'][0] + (py - ax['c'][1]) * math.cos(th) / math.sin(th))
+                notes.append(f"앞뒤로 누운 컵: 축이 책상 위 {al:.0f}도 (옆선 잔차 {ax['res']}/{ax['perp']}px) → 손목 {wrist_est} 로 지름 방향, "
+                             f"길이 가운데 {how} = {r:.1f}cm")
+                anchored = True
+            elif edge is not None and edge[0] and abs(edge[1]) <= 60 and not rot:
                 cup_edge = True     # 12/13 보정 2번: 이 규칙(가장자리 + 3.0/cos)이 18.1cm (실제 18.0), 손목도 지름 방향 → 그대로 씀
                 _, alpha, r_e = edge
                 wrist_est = int(round(alpha)) % 180
@@ -719,7 +834,10 @@ def plan_grasp(obj, base, table, h_hint=0.0, force=False, others=(), rot=False):
         if obj.get('name') == 'plastic' and CUP_CENTER:
             # 12/13 컵 시험(run_20261213_134213): 가장자리가 곧게 안 잡히면 손목 90 → 손가락이 컵 긴 방향(입구~바닥 8.5cm)으로 닫혀 2번 빈손.
             #   사용자: "파란색(하늘색) 사각형을 따라 잡아야" → 사각형 짧은 변 방향(컵 지름 방향)으로 닫음. 거의 정사각형(선 컵)이면 90 그대로
-            if not rot and not cup_edge and ratio >= CUP_AXIS_RATIO:   # 곧은 가장자리가 보이면 그 방향이 더 정확 (보정 2번)
+            if not rot and not cup_edge and not cup_rad and ax is not None:   # 12/13 자른 컵: 옆선으로 찾은 축 방향
+                wrist_est = int(round(ax['alpha'])) % 180
+                notes.append(f"컵: 옆선으로 찾은 축 {ax['alpha']:.0f}도 → 손목 {wrist_est} (지름 방향)")
+            elif not rot and not cup_edge and not cup_rad and ratio >= CUP_AXIS_RATIO:   # 곧은 가장자리가 보이면 그 방향이 더 정확 (보정 2번)
                 wrist_est = max(0, min(180, int(round(90 + sa))))
                 notes.append(f'컵: 하늘색 사각형 짧은 변 방향으로 닫음 (손목 {wrist_est}, 긴 변/짧은 변 {ratio:.2f})')
             # 12/13 사용자 표시 (컵 사진 4장, 노란 점): 컵은 보이는 몸통의 가운데를 잡아야 함.
@@ -732,24 +850,25 @@ def plan_grasp(obj, base, table, h_hint=0.0, force=False, others=(), rot=False):
             #   먼 쪽 변 = 카메라에서 컵 뒤쪽 윗면을 스치는 선 → 판에 닿는 점 rf 에서 거리 CUP_R 인 원의 중심(축)을 계산.
             #   앞쪽은 화면 아래로 잘려도 먼 쪽 변은 보임
             side_c = abs(math.sin(math.radians(wrist_est - 90)))      # 1 = 손가락이 앞뒤로 닫힘
-            if cup_edge:
+            if cup_edge or cup_rad:
                 pass
             elif CUP_FAR_EDGE and side_c > 0.7 and obj['touches_bottom']:   # 앞쪽이 잘린 가까운 컵만 (보정 1번 14cm → 13.9). 먼 컵은 먼 쪽 변이 표 밖
                 cols = mask[:, max(0, int(px) - 12):int(px) + 13]
                 ys_c = np.nonzero(cols.any(axis=1))[0]
                 if len(ys_c) and ys_c.min() > 3:
                     rf = y_to_r(float(ys_c.min()), table)
-                    L = math.hypot(rf - CAM_R, CAM_Z)
-                    r_axis = CAM_R + ((rf - CAM_R) * (CAM_Z - CUP_R) - CUP_R * L) / CAM_Z
+                    cam_r = CAM_R + VIEW_DR
+                    L = math.hypot(rf - cam_r, CAM_Z)
+                    r_axis = cam_r + ((rf - cam_r) * (CAM_Z - CUP_R) - CUP_R * L) / CAM_Z
                     note_c = (f'컵: 먼 쪽 변(y {int(ys_c.min())} → 판 {rf:.1f}cm)에서 반지름 {CUP_R}cm 원의 중심 {r_axis:.1f}cm'
                               f' + 팔 보정 {CUP_REACH_ADD} = {r_axis + CUP_REACH_ADD:.1f}cm (예전: 가운데 윗면 보정 {r_c:.1f}cm)')
                     r_c = r_axis + CUP_REACH_ADD
-            if not cup_edge and r_c == correct_height(r_flat, CUP_TOP_H):
+            if not cup_edge and not cup_rad and r_c == correct_height(r_flat, CUP_TOP_H):
                 r_c = correct_height(r_flat, CUP_CENTER_H)
                 note_c = f'컵: 보이는 윤곽 무게중심을 판 위 {CUP_CENTER_H}cm 로 보고 {r_flat:.1f} → {r_c:.1f}cm (놓아서 잰 값에 맞춤)'
-            if cup_edge:
+            if cup_edge or cup_rad:
                 r_c = r
-                note_c = f'컵: 곧은 가장자리 규칙 거리 {r:.1f}cm 그대로'
+                note_c = f'컵: {"곧은 가장자리" if cup_edge else "앞뒤로 누운 컵"} 규칙 거리 {r:.1f}cm 그대로'
             notes.append(note_c)
             r = r_c
             py = float(r_to_y(r, table))
@@ -982,8 +1101,9 @@ class Robot:
         self.cur = self.arm.write6(list(q), ms)
         time.sleep(ms / 1000 + 0.2)
 
-    def look(self, base, ms=None):
-        self.go([base, *OBS, OBS_WRIST, OBS_GRIP], ms)
+    def look(self, base, ms=None, fwd=False):
+        """fwd: 앞 보기 자세 (관찰 자세와 높이·카메라 각도 같고 FWD_DR 앞)."""
+        self.go([base, *(FWD if fwd else OBS), OBS_WRIST, OBS_GRIP], ms)
         return self.frame()
 
     def frame(self):
@@ -1018,43 +1138,79 @@ def scan_order(start):
     return out
 
 
+def scan_path():
+    """ㄹ 모양 둘러보기 순서 [(1번, 먼 줄인가)]: 먼 줄 왼쪽(1번 135)→오른쪽(45), 가까운 줄 오른쪽→왼쪽.
+    1번 각도가 클수록 화면(로봇이 보는 방향)의 왼쪽. SCAN_ROWS 가 False 면 가까운 줄만."""
+    if not SCAN_ROWS:
+        return [(b, False) for b in SCAN_BASES]
+    return [(b, True) for b in reversed(SCAN_BASES)] + [(b, False) for b in SCAN_BASES]
+
+
+def scan_cycle(start=None):
+    """start=(1번, 먼 줄인가) 에서 가장 가까운 칸부터 ㄹ 순서로 한 바퀴 (끝까지 가면 처음으로). None 이면 왼쪽 위부터.
+    물체를 잡은 다음 라운드는 그 칸부터 봄 (물체가 모여 있는 쪽, 잡은 물체 옆 물체가 같은 화면에 있는 경우가 많음)."""
+    path = scan_path()
+    if start is None:
+        return path
+    b0, f0 = start
+    i = min(range(len(path)), key=lambda k: (path[k][1] != (bool(f0) and SCAN_ROWS), abs(path[k][0] - b0)))
+    return path[i:] + path[:i]
+
+
+def view_name(b, fwd=False):
+    return (f"{'먼 줄' if fwd else '가까운 줄'} 1번 {b:3d}") if SCAN_ROWS else f'1번 {b:3d}'
+
+
+_TAB = []
+
+
+def est_r(o):
+    """물체 아래 끝(판에 닿는 곳) 거리 대략값 — 다른 자세에서 찍은 사진끼리 '가까운 물체'를 비교할 때."""
+    if not _TAB:
+        _TAB.append(load_table())
+    return y_to_r(o['bottom'], _TAB[0]) + o.get('dr', 0.0)
+
+
 def find_and_center(robot, ep, bases, try_no, keep=None, rank=None, why=None, early=False):
     """둘러보며 가장 가까운 물체를 찾고 화면 가운데로 맞춤 → (base, 물체, 사진).
     keep(물체, 1번 각도) → False면 그 물체는 무시 (run_wrist_task: 이미 수거 위치에 놓은 물체).
     rank(물체, 1번 각도) → 숫자, 작을수록 먼저 (run_wrist_task: 처음 보는 물체 0, 포기했던 물체는 실패 횟수). 같으면 가까운 물체.
     why(물체, 1번 각도) → keep 이 뺀 이유 (출력용. 12/12 사용자: 건너뛴 병이 '물체 없음'으로 나와 인식이 안 된 줄 앎)."""
-    def objects_at(img, b, near_y=NEAR_Y):
-        return [o for o in find_objects(img, near_y) if keep is None or keep(o, b)]
+    # bases: 1번 각도 목록(예전, 관찰 자세만) 또는 (1번, 먼 줄인가) 목록 (scan_cycle, 12/13 ㄹ 둘러보기)
+    views = [v if isinstance(v, tuple) else (v, False) for v in bases]
+
+    def objects_at(img, b, near_y=NEAR_Y, fwd=False):
+        return [o for o in find_objects(img, near_y, FWD_DR if fwd else 0.0) if keep is None or keep(o, b)]
     shots = []
     early = early and not hasattr(DETECTOR, 'prefill')   # Claude 인식은 사진을 한 번에 물어보므로 다 찍음
-    for i, b in enumerate(bases):
-        img = robot.look(b, 1000 if i == 0 else None)
-        ep.save(f'try{try_no}_scan_b{b:03d}.jpg', img)
-        shots.append((b, img))
+    for i, (b, fwd) in enumerate(views):
+        img = robot.look(b, 1000 if i == 0 else None, fwd=fwd)
+        ep.save(f"try{try_no}_scan_{'f' if fwd else ''}b{b:03d}.jpg", img)
+        shots.append((b, img, fwd))
         if early:
             # 처음 보는 물체가 화면 끝에 걸치지 않고 보이면 더 돌지 않음 (끝에 걸친 것만 보이면 옆 칸에서 온전히 보일 수 있어 계속)
             # 12/13 142949: 큰 음료팩은 어느 화면에서나 좌우 끝에 걸쳐 7칸을 다 돎 → 중심이 화면 가운데 근처면 끝에 걸쳐도 됨
-            fresh = [o for o in objects_at(img, b) if (rank is None or rank(o, b) == 0)
+            fresh = [o for o in objects_at(img, b, fwd=fwd) if (rank is None or rank(o, b) == 0)
                      and (not at_edge(o) or abs(o['cx'] - FRAME_W / 2) <= EARLY_CX_PX)]
             if fresh:
                 if i == 0:
-                    print(f'  첫 화면(1번 {b})에 물체 있음 → 바로 잡으러 감')
+                    print(f'  첫 화면({view_name(b, fwd).strip()})에 물체 있음 → 바로 잡으러 감')
                 else:
-                    print(f'  {i + 1}번째 화면(1번 {b})에서 물체 찾음 → 더 돌지 않음')
+                    print(f'  {i + 1}번째 화면({view_name(b, fwd).strip()})에서 물체 찾음 → 더 돌지 않음')
                 break
     if hasattr(DETECTOR, 'prefill'):                 # Claude 인식: 둘러본 사진을 한 번에 물어봄
-        DETECTOR.prefill([s[1] for s in shots], [f'1번 {b}' for b, _ in shots])
-    def skipped_at(img, b):                          # keep 이 뺀 물체와 이유 (출력용)
-        return [(o, why(o, b)) for o in find_objects(img) if why is not None and why(o, b)]
+        DETECTOR.prefill([s[1] for s in shots], [view_name(b, f).strip() for b, _, f in shots])
+    def skipped_at(img, b, fwd=False):               # keep 이 뺀 물체와 이유 (출력용)
+        return [(o, why(o, b)) for o in find_objects(img, NEAR_Y, FWD_DR if fwd else 0.0) if why is not None and why(o, b)]
     best = pick_target(shots, objects_at, rank, skipped_at)
     if best is None:
         return None
-    b, o, img = best
+    b, o, img, fwd = best                            # 가운데 맞추기도 찾은 자세(줄) 그대로. 물체의 'dr' 로 부르는 쪽이 앎
 
     def match(nb):
         """1번 nb 로 돌려 찍고, 돌린 만큼 옮겨진 자리 근처의 물체 → (사진, 물체) 또는 (사진, None)."""
-        img2 = robot.look(nb)
-        objs = objects_at(img2, nb, NEAR_Y_CENTER)
+        img2 = robot.look(nb, fwd=fwd)
+        objs = objects_at(img2, nb, NEAR_Y_CENTER, fwd)
         expect = o['cx'] + (nb - b) * PX_PER_DEG
         q = min(objs, key=lambda q: abs(q['cx'] - expect) + abs(q['bottom'] - o['bottom'])) if objs else None
         return img2, (q if q is not None and abs(q['cx'] - expect) <= MATCH_PX else None)
@@ -1091,10 +1247,12 @@ def pick_target(shots, objects_at, rank=None, skipped_at=None):
     끝에 걸친 물체는 일부만 보여 위치가 틀리고 가운데로 돌리면 자주 놓침. 15도씩 돌리므로 옆 사진에 온전히 보이는
     경우가 많음 (12/12: 끝에 걸친 요구르트병을 10라운드 쫓음)."""
     def key(o, b):
-        return (rank(o, b) if rank else 0, at_edge(o), -o['bottom'], -o['area'])
+        return (rank(o, b) if rank else 0, at_edge(o), round(est_r(o), 1), -o['area'])   # 두 줄 사진끼리도 비교되게 거리로
     best = None
-    for b, img in shots:
-        objs = objects_at(img, b)
+    for shot in shots:
+        b, img = shot[0], shot[1]
+        fwd = shot[2] if len(shot) > 2 else False
+        objs = objects_at(img, b, fwd=fwd)
         o = min(objs, key=lambda q: key(q, b)) if objs else None
         tags = []
         if o is not None and at_edge(o):
@@ -1102,14 +1260,14 @@ def pick_target(shots, objects_at, rank=None, skipped_at=None):
         if o is not None and rank and rank(o, b) > 0:
             tags.append('실패했던 물체')
         if o is None and skipped_at is not None:     # 뺀 물체만 보이면 그 물체와 이유를 보여 줌
-            sk = skipped_at(img, b)
+            sk = skipped_at(img, b, fwd)
             if sk:
                 so, reason = max(sk, key=lambda t: t[0]['bottom'])
-                print(f'  1번 {b:3d}: {describe(so)} → 고르지 않음: {reason}')
+                print(f'  {view_name(b, fwd)}: {describe(so)} → 고르지 않음: {reason}')
                 continue
-        print(f'  1번 {b:3d}: ' + ('물체 없음' if o is None else describe(o) + (f" ({', '.join(tags)})" if tags else '')))
+        print(f'  {view_name(b, fwd)}: ' + ('물체 없음' if o is None else describe(o) + (f" ({', '.join(tags)})" if tags else '')))
         if o is not None and (best is None or key(o, b) < key(best[1], best[0])):
-            best = (b, o, img)
+            best = (b, o, img, fwd)
     return best
 
 

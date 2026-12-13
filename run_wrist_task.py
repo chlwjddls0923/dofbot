@@ -94,7 +94,7 @@ class TaskLog(Episode):
 def obj_xy(o, base, table):
     """손목 사진 속 물체 → 로봇 좌표 XY (cm, 납작한 물체 기준 대략값). 1번 90 = 정면 = +y."""
     b = base - (o['cx'] - FRAME_W / 2) / PX_PER_DEG
-    r = y_to_r(o['bottom'], table)   # 판에 닿는 아래 끝 (중심 cy는 키 큰 물체가 멀리 보여, 12/11 18cm 종이를 26.5cm=빨강 칸으로 봄)
+    r = y_to_r(o['bottom'], table) + o.get('dr', 0.0)   # dr: 앞 보기 자세(ㄹ 먼 줄) 사진이면 카메라가 앞으로 간 만큼. 판에 닿는 아래 끝 (중심 cy는 키 큰 물체가 멀리 보여, 12/11 18cm 종이를 26.5cm=빨강 칸으로 봄)
     return r * math.cos(math.radians(b)), r * math.sin(math.radians(b))
 
 
@@ -202,28 +202,52 @@ def run(args):
         s = spots.find(o.get('name'), obj_xy(o, base, table))
         return s['n'] if s is not None and s['n'] >= MAX_TRY else 0
 
-    scan_start = 90                                       # 12/13: 첫 화면(가운데)부터, 없으면 한 칸씩 옆으로
+    scan_view = None                                      # 12/13 사용자: ㄹ 모양으로 왼쪽 위(먼 줄 1번 135)부터. 다음 라운드는 찾은 칸부터
     try:
         for k in range(1, args.max_rounds + 1):
             now['k'] = k
             t0 = time.time()
             print(f'[{k}] 둘러보기 (옮긴 물체 {moved}개)')
-            found = find_and_center(robot, log, ag.scan_order(scan_start), k, keep, rank, why_not, early=True)
+            ag.VIEW_DR = 0.0
+            views = ag.scan_cycle(scan_view) if ag.SCAN_ROWS else ag.scan_order(scan_view[0] if scan_view else 90)
+            found = find_and_center(robot, log, views, k, keep, rank, why_not, early=True)
             if found is None:
                 empty += 1
-                if empty >= 2:
+                # ㄹ 둘러보기는 한 바퀴가 두 줄(14칸)이고 판 대부분을 두 번씩 봄 → 한 바퀴에 없으면 끝
+                # (12/13 사용자: "다 옮겼는데 왜 계속 움직이지" — 예전엔 한 줄을 두 번 돌고 끝냄)
+                if empty >= (1 if ag.SCAN_ROWS else 2):
                     outcome = 'done'
-                    print('두 번 둘러봐도 잡을 수 있는 물체 없음 → 끝')
+                    print(('ㄹ 한 바퀴(두 줄)' if ag.SCAN_ROWS else '두 번') + ' 둘러봐도 잡을 수 있는 물체 없음 → 끝')
                     break
                 continue
             empty = 0
             base, obj, img = found
-            scan_start = base                             # 다음 라운드는 이 근처부터 봄 (물체가 모여 있는 쪽)
+            fwd = bool(obj.get('dr'))
+            scan_view = (base, fwd)                       # 다음 라운드는 이 칸부터 봄 (물체가 모여 있는 쪽)
+            # 앞 보기 자세(먼 줄)에서 찾은 물체: 같은 화면 줄이 FWD_DR 만큼 멂 → 계획은 옮긴 표로, 카메라 위치도 그만큼 앞
+            ag.VIEW_DR = obj.get('dr', 0.0)
+            tbl = [(y, r + ag.VIEW_DR) for y, r in table] if fwd else table
+            if fwd and obj.get('touches_bottom') and not obj.get('lost'):
+                # 먼 줄 사진에서 화면 아래로 잘린 물체 → 같은 1번 각도의 가까운 줄(관찰 자세)에서 다시 봄 (앞쪽이 FWD_DR 만큼 더 보임)
+                # (12/13 150632: 먼 줄에서 앞이 잘린 컵은 옆으로 누웠는지 앞뒤로 누웠는지 모양이 같아 손목 0 → 손가락이 입구에 걸림)
+                img_o = robot.look(base, fwd=False)
+                log.save(f'try{k}_near.jpg', img_o)
+                cand = [o for o in find_objects(img_o, ag.NEAR_Y_CENTER) if keep(o, base)]
+                q = min(cand, key=lambda o: abs(o['cx'] - obj['cx'])) if cand else None
+                if q is not None and abs(q['cx'] - obj['cx']) <= ag.MATCH_PX:
+                    print(f"  먼 줄에서 화면 아래로 잘림 → 가까운 줄에서 다시 봄: {describe(q)}")
+                    img, obj, fwd = img_o, q, False
+                    scan_view = (base, False)
+                    ag.VIEW_DR, tbl = 0.0, table
+                else:
+                    print('  먼 줄에서 화면 아래로 잘렸는데 가까운 줄에서 같은 물체를 못 찾음 → 먼 줄 사진으로 계획')
+            if fwd:
+                print(f'  먼 줄(앞 보기 자세, 카메라 {ag.FWD_DR:.1f}cm 앞)에서 찾음 → 거리에 {ag.FWD_DR:.1f}cm 더해 계산')
             if obj.get('lost'):                           # 가운데로 맞추다 놓침 → 이 물체는 한 번 실패로 적고 다음 물체로
                 n = spots.fail(obj.get('name'), obj_xy(obj, base, table), 1)['n']
                 print(f'  이 물체 실패 {n}번 → 다른 물체부터')
                 continue
-            objs = [o for o in find_objects(img, ag.NEAR_Y_CENTER) if keep(o, base)]   # 가운데 맞출 때와 같은 범위
+            objs = [o for o in find_objects(img, ag.NEAR_Y_CENTER, obj.get('dr', 0.0)) if keep(o, base)]   # 가운데 맞출 때와 같은 범위
             # 화면 좌우 끝에 걸친 물체는 일부만 보여 폭·각도가 틀림 → 가운데로 맞춘 물체가 아니면 후보에서 뺌
             # (12/11: 병을 가운데로 맞췄는데 왼쪽 끝에 걸친 주스팩 조각(폭 1.1cm)을 '가장 가까운 물체'로 고름)
             objs = [o for o in objs if abs(o['cx'] - FRAME_W / 2) < EDGE_KEEP_PX or not ag.at_edge(o)]
@@ -233,7 +257,7 @@ def run(args):
             s = spots.find(obj['name'], xy0)
             h_hint = s['h_hint'] if s else 0.0
             rot = bool(s and s.get('rot'))                # 지난번에 물체 위에서 닿고 빈손으로 닫힘 → 손목을 90도 돌려 봄 (컵)
-            obj, plan = choose_plan(objs, base, table, h_hint, first=target, rot=rot)
+            obj, plan = choose_plan(objs, base, tbl, h_hint, first=target, rot=rot)
             if obj is None:
                 # 실패로 적어야 같은 물체를 끝없이 다시 쫓지 않음 (12/12: 적지 않아서 99→113→95 를 5라운드 똑같이 반복)
                 n = spots.fail(target.get('name'), xy0, 1)['n']
@@ -251,7 +275,7 @@ def run(args):
                 if merged is not None:
                     others = [q for q in objs if q is not obj0]
                     obj = merged
-                    plan = plan_grasp(obj, base, table, h_hint, False, others, rot=rot)
+                    plan = plan_grasp(obj, base, tbl, h_hint, False, others, rot=rot)
             cls = obj['name']
             xy = obj_xy(obj, base, table)
             s = spots.find(cls, xy)
@@ -262,7 +286,7 @@ def run(args):
             if plan['skip'] and plan['mode'] is not None and (cls in force_cls or retry):   # 옆 물체 때문에 건너뛴 경우만
                 others = [q for q in objs if q is not obj0]
                 forced = True
-                plan = plan_grasp(obj, base, table, h_hint, True, others, rot=rot)
+                plan = plan_grasp(obj, base, tbl, h_hint, True, others, rot=rot)
                 plan['notes'].append(('--force-cls ' + cls if cls in force_cls else '다시 시도') + ': 옆 물체와 가까워도 시도')
             yolo_cls, api = cls, None
             if cls_api is not None:
@@ -277,7 +301,7 @@ def run(args):
                         obj = dict(obj, name=label)
                         cls = label
                         others = [q for q in objs if q is not obj0]
-                        plan = plan_grasp(obj, base, table, h_hint, forced, others, rot=rot)
+                        plan = plan_grasp(obj, base, tbl, h_hint, forced, others, rot=rot)
             log.save(f'try{k}_target.jpg', draw_plan(img, obj, plan))
             log.save(f'try{k}_raw.jpg', img)                              # 표시 없는 원본: 계산 바꾼 뒤 다시 돌려볼 때
             print(f"  {describe(obj)}")
@@ -311,7 +335,7 @@ def run(args):
                 hc = contact_z - ag.table_at(plan['r'])
                 if not plan['mid'] or hc - plan['h_used'] < RECHECK_DH:
                     return None
-                p2 = plan_grasp(obj, base, table, hc, forced, [q for q in objs if q is not obj0], rot=rot)
+                p2 = plan_grasp(obj, base, tbl, hc, forced, [q for q in objs if q is not obj0], rot=rot)
                 if p2['skip'] or abs(p2['r'] - plan['r']) < RECHECK_DR:
                     return None
                 replan.append(p2)
