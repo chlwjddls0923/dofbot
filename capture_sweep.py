@@ -122,18 +122,19 @@ class Arm:
                 self.dev.Arm_serial_servo_write6(*a, ms)
         return a
 
+    def read_joint(self, j, tries=3):
+        """서보 하나의 실제 각도 (약 3~5ms). 그리퍼가 닫히는 동안 빨리 읽을 때 씀 (12/13 grasp.close_grip)."""
+        v = None
+        for _ in range(tries):           # 가끔 None이 와서 재시도
+            with self.lock:
+                v = self.cur[j - 1] if self.dry else self.dev.Arm_serial_servo_read(j)
+            if v is not None:
+                break
+            time.sleep(0.01)
+        return v
+
     def read6(self):
-        out = []
-        for j in range(1, 7):
-            v = None
-            for _ in range(3):           # 가끔 None이 와서 재시도
-                with self.lock:
-                    v = self.cur[j - 1] if self.dry else self.dev.Arm_serial_servo_read(j)
-                if v is not None:
-                    break
-                time.sleep(0.01)
-            out.append(v)
-        return out
+        return [self.read_joint(j) for j in range(1, 7)]
 
     def set_torque(self, on):
         with self.lock:
