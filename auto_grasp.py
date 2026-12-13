@@ -678,6 +678,7 @@ def cup_axis(mask, table):
 
 # ---- Task 2 (12/13): 각진 물체의 손목 방향 ----
 BOX_WRIST = True
+SQUAT_KEEP_WRIST = 25        # 키 큰 뭉툭한 물체: 예전 규칙이 앞뒤로 닫으라고 했으면(손목이 0·180 에서 이 안) 그 방향 유지 (옆으로 누운 컵의 지름 방향)
 AVOID_WRIST = None           # run_wrist_task 가 정함: 이 자리에서 지난번에 실패한 손목 각도 (다음 계획은 다른 방향으로)
 CAM_FIT_F, CAM_FIT_R, CAM_FIT_H = 1604.0, -1.7, 27.7   # 실측 거리 표에 맞춘 카메라: 초점(px), 관찰 자세에서 카메라 거리·판 위 높이(cm)
 CHORD_FIT_CM = 0.8           # 그리퍼 최대 간격보다 이만큼 넓은 폭까지는 '들어감'으로 봄
@@ -1054,11 +1055,18 @@ def plan_grasp(obj, base, table, h_hint=0.0, force=False, others=(), rot=False):
     if BOX_WRIST and stand is None and not sliver:
         import box_plan as _bp
         jv = FWD if VIEW_DR else OBS
-        bp = None if soft else _bp.box_plan(mask, base, jv, grip_gap(10))
+        # 플라스틱은 세운 컵처럼 높이 때문에 앞뒤로 길어 보이는 경우를 확인 (tall). 종이는 앞뒤로 누운 종이팩과 구별이 안 돼 그대로
+        bp = None if soft else _bp.box_plan(mask, base, jv, grip_gap(10), tall=obj.get('name') == 'plastic')
         if bp is not None:
+            w_old = wrist_est
             r, wrist_est, box_base = bp['r'], bp['wrist'], bp['base']
             px, py = bp['img_pt']
             box_dir = (bp['img_angle'], bp['width'])
+            if bp.get('squat') and not bp['near_cut'] and min(w_old, 180 - w_old) <= SQUAT_KEEP_WRIST:
+                # 로봇 쪽 가장자리가 곧은 물체(옆으로 누운 컵): 예전 규칙대로 지름 방향(앞뒤)으로 닫음. 거리만 새 규칙
+                #   (12/13 191432 6번: 넘어진 컵을 손목 5 · 22.9cm 로 잡음. 좌우로 닫으면 컵 길이 5.3cm 에 간격 6cm 라 여유 0.35cm)
+                wrist_est, box_dir = w_old, (float(w_old - 90), bp['width'])
+                notes.append(f'로봇 쪽 가장자리가 곧음 → 손목은 예전 규칙대로 {w_old} (앞뒤로 닫음)')
             true_w = None if bp['near_cut'] else bp['width']
             h, h_assumed, mid = 0.0, False, False
             notes.extend(bp['notes'])

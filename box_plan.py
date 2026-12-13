@@ -33,6 +33,12 @@ MIN_DOMINANT = 0.45         # 가장 많은 방향(±15도)의 변 길이가 전
 MIN_ELONG = 1.25            # 긴 쪽 / 짧은 쪽(가까운 손가락 규칙으로 줄인 폭) 이 이 이상이어야 적용
 NEAR_OUT_CM = 0.5           # 가까운 손가락이 로봇 쪽 가장자리에서 이만큼 밖에 내려옴
 BAND_CM = 1.2               # 짧은 쪽 폭을 재는 띠의 반폭 (긴 쪽 중간 ± 이만큼)
+RADIAL_AXIS = 0.7           # 긴 변 방향의 앞뒤 성분이 이 이상이면 '앞뒤로 긴 모양' → 높이 때문에 늘어난 것인지 확인
+TALL_H_MAX = 6.0            # 높이 짐작의 상한(cm): 판 근처 폭만큼 높다고 보되 이 이하
+SQUAT_BAND_CM = 3.0         # 로봇 쪽 가장자리에서 이만큼까지의 띠에서 실제 폭을 잼 (판에 가까워 높이 영향이 작음)
+SQUAT_MID_CM = 1.0          # 좌우 가운데 ± 이만큼에서 로봇 쪽 가장자리를 찾음
+SQUAT_HALF_MAX = 0.5        # 반폭 상한 = 그리퍼 간격/2 + 이만큼
+SQUAT_CUT_MAX = 0.5         # 화면 맨 아래 줄 폭 / 최대 폭 이 이 이상이면 '아래로 깊이 잘림' → 새 규칙을 쓰지 않음
 
 _FLOOR = None
 
@@ -73,7 +79,42 @@ def pix_to_ground(px, py, joints):
     return x, s
 
 
-def box_plan(mask, view_base, joints, gap_cm=6.0):
+def squat_plan(mask, view_base, joints, gap_cm=6.0, why=''):
+    """키 큰 뭉툭한 물체(세운 컵 등): 로봇 쪽 가장자리(판에 닿은 곳이라 거리가 정확) + 판 근처에서 잰 실제 폭의 절반, 손가락은 좌우로.
+    12/13 사용자 직접 실행(193420): 세운 컵을 5번 모두 컵보다 먼 곳(3~5cm)에서 닫음 — 카메라가 비스듬히 봐서 컵 윗부분이
+    높이만큼 먼 곳에 찍히는데, 그 늘어난 모양을 '앞뒤로 긴 물체'로 보고 가운데를 잡았기 때문. 높이를 모르면 먼 쪽 끝은 믿을 수 없음.
+    저장 사진 16장: 성공 3번은 이 값과 -0.3·-0.3·+1.3cm, 실패는 +1.9cm 이상 먼 곳."""
+    ys, xs = np.nonzero(mask)
+    if len(xs) < 50:
+        return None
+    step = max(1, len(xs) // 8000)
+    xs, ys = xs[::step], ys[::step]
+    gx, gs = pix_to_ground(xs, ys, joints)
+    s_lo, s_hi = np.percentile(gs, [1, 99])
+    mid = np.abs(gs - (s_lo + s_hi) / 2) <= SQUAT_MID_CM
+    if mid.sum() < 10:
+        return None
+    x_near = float(np.percentile(gx[mid], 1))
+    band = gx <= x_near + SQUAT_BAND_CM
+    b_lo, b_hi = np.percentile(gs[band], [1, 99])
+    w_bot = float(b_hi - b_lo)
+    half = min(w_bot / 2, gap_cm / 2 + SQUAT_HALF_MAX)
+    xc, sc = x_near + half, float((b_lo + b_hi) / 2)
+    r = float(math.hypot(xc, sc))
+    dbase = -math.degrees(math.atan2(sc, xc))
+    near_cut = bool(ys.max() >= FRAME_H - 1 - EDGE_PX)
+    rows = mask.astype(bool).sum(axis=1)
+    cut_ratio = float(rows[FRAME_H - 1 - EDGE_PX:].max()) / max(float(rows.max()), 1.0)
+    k = int(np.argmin((gx - xc) ** 2 + (gs - sc) ** 2))
+    notes = [f'키 큰 뭉툭한 물체로 봄 (세운 컵 등): {why}',
+             f'로봇 쪽 가장자리 {x_near:.1f}cm + 실제 반폭 {half:.1f}cm (판 근처 폭 {w_bot:.1f}cm) → 거리 {r:.1f}cm, 1번 {view_base + dbase:.1f}, 손가락은 좌우로 닫음 (손목 90)']
+    if near_cut:
+        notes.append('로봇 쪽 가장자리가 화면 아래로 잘림 → 보이는 끝을 가장자리로 봄 (실제는 더 가까울 수 있음)')
+    return dict(r=round(r, 1), base=view_base + dbase, wrist=90, img_pt=(float(xs[k]), float(ys[k])), img_angle=-dbase,
+                width=round(w_bot, 1), span=round(w_bot, 1), length=round(w_bot, 1), phi=0.0, near_cut=near_cut, squat=True, cut_ratio=round(cut_ratio, 2), notes=notes)
+
+
+def box_plan(mask, view_base, joints, gap_cm=6.0, tall=False):
     """상자 모양이면 dict(r, base, wrist, img_pt, img_angle, width, length, notes), 아니면 None."""
     m8 = mask.astype(np.uint8)
     cs, _ = cv2.findContours(m8, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
@@ -137,6 +178,19 @@ def box_plan(mask, view_base, joints, gap_cm=6.0):
     length = float(t.max() - t.min())
     if length < MIN_ELONG * (2 * half):
         return None
+    if tall and abs(eL[0]) >= RADIAL_AXIS:
+        # 앞뒤로 긴 모양인데 높이 때문일 수 있음: 비스듬히 내려다봐서 윗부분이 높이만큼 먼 곳에 찍힘 (세운 컵: 4~6cm 늘어남)
+        # 판 근처 폭만큼 높다고 보고(상한 TALL_H_MAX) 그만큼 뺀 길이가 길쭉하지 않으면 → 로봇 쪽 가장자리 기준 (squat_plan)
+        # 단, 화면 아래로 깊이 잘린 물체(아래 줄 폭이 최대 폭의 절반 이상)는 로봇 쪽 가장자리를 모르고 실제로 긴 물체일 수 있어 그대로
+        sq = squat_plan(mask, view_base, joints, gap_cm)
+        if sq is not None and sq['cut_ratio'] < SQUAT_CUT_MAX:
+            Pc, _ = cam_pose(joints)
+            cam_h = float(Pc[1] - _floor(18.0))
+            stretch = abs(eL[0]) * (float(P[:, 0].max()) - float(Pc[0])) * min(sq['width'], TALL_H_MAX) / cam_h
+            if length - stretch < MIN_ELONG * (2 * half):
+                sq['notes'][0] = (f'키 큰 뭉툭한 물체로 봄 (세운 컵 등): 앞뒤로 {length:.1f}cm 로 보이지만 높이 때문에 최대 {stretch:.1f}cm 늘어난 것일 수 있어'
+                                  f' 길쭉하다고 볼 수 없음 (긴 변 방향 {phi:.0f}도)')
+                return sq
     notes = []
     if near_cut:
         # 로봇 쪽 가장자리가 안 보임 → 먼 쪽 가장자리에서 (보이는 폭의 절반) 만큼 안쪽 (정확도 낮음)
