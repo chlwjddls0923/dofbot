@@ -675,6 +675,55 @@ def cup_axis(mask, table):
     return dict(alpha=alpha, th=th, res=round(res, 1), perp=round(perp, 1), sides=n, c=c, lw=round(lw, 2))
 
 
+# ---- Task 2 (12/13): 각진 물체의 손목 방향 ----
+BOX_WRIST = True
+AVOID_WRIST = None           # run_wrist_task 가 정함: 이 자리에서 지난번에 실패한 손목 각도 (다음 계획은 다른 방향으로)
+CAM_FIT_F, CAM_FIT_R, CAM_FIT_H = 1604.0, -1.7, 27.7   # 실측 거리 표에 맞춘 카메라: 초점(px), 관찰 자세에서 카메라 거리·판 위 높이(cm)
+CHORD_FIT_CM = 0.8           # 그리퍼 최대 간격보다 이만큼 넓은 폭까지는 '들어감'으로 봄
+CHORD_KEEP_CM = 0.8          # 지금 방향의 폭이 (최대 간격 - 이만큼) 이하면 방향을 바꾸지 않음
+AVOID_DEG = 20               # 실패한 손목 각도와 이만큼 안이면 같은 방향으로 봄
+BOX_RATIO = 0.85             # 가장 좁은 방향의 폭이 지금 방향 폭의 이 비율 이하일 때만 방향을 바꿈 (구긴 종이처럼 둥근 물체는 그대로)
+BOX_H = 2.5                  # 방향을 바꿔 가운데를 잡을 때 가정하는 물체 높이(cm). 닿은 높이가 1.5cm 넘게 높으면 다시 계산 (recheck)
+
+
+def ground_scale(r):
+    """거리 r 의 판 위 점 → (가로 방향 px/cm, 광선이 수직과 이루는 각 rad). 앞뒤 방향은 cos(각) 만큼 줄어 보임.
+    (px_per_cm 의 635/거리 는 실제보다 1.4~1.6배 작아 담배갑 5.5cm 가 7.9~10.6cm 로 재짐)"""
+    dx = r - (CAM_FIT_R + VIEW_DR)
+    return CAM_FIT_F / math.hypot(dx, CAM_FIT_H), math.atan2(dx, CAM_FIT_H)
+
+
+def chord_dirs(mask, px, py, r, step=5):
+    """점 (px,py) 를 지나는 방향별 물체 폭 [(화면 각도, 판 위 길이 cm, 판 위 각도, 화면 밖으로 잘렸나, 그 폭의 가운데 점)]. 화면 각도는 가로 기준 -90~85."""
+    s, al = ground_scale(r)
+    hh, ww = mask.shape[:2]
+    out = []
+    for th in range(-90, 90, step):
+        c, sn = math.cos(math.radians(th)), math.sin(math.radians(th))
+        L, cut, ts = 0.0, False, []
+        for sg in (1, -1):
+            t = 0
+            while True:
+                x, y = px + sg * (t + 1) * c, py + sg * (t + 1) * sn
+                if not (0 <= x < ww and 0 <= y < hh):
+                    cut = True
+                    break
+                if not mask[int(y), int(x)]:
+                    break
+                t += 1
+            L += t
+            ts.append(t)
+        gx, gy = L * c / s, L * sn / (s * math.cos(al))
+        mid = (px + (ts[0] - ts[1]) / 2 * c, py + (ts[0] - ts[1]) / 2 * sn)
+        out.append((th, math.hypot(gx, gy), math.degrees(math.atan2(gy, gx)), cut, mid))
+    return out
+
+
+def wrist_diff(a, b):
+    d = abs(a - b) % 180
+    return min(d, 180 - d)
+
+
 def plan_grasp(obj, base, table, h_hint=0.0, force=False, others=(), rot=False):
     """rot: 둥근 플라스틱(컵)을 지난번 방향으로 닫았더니 물체 위에서 닿고 아무것도 안 잡혔음 → 손목을 90도 돌려 계획."""
     la, sa, long_px, short_px = rect_angles(obj['hull'])
@@ -980,11 +1029,54 @@ def plan_grasp(obj, base, table, h_hint=0.0, force=False, others=(), rot=False):
         notes.append(f"화면 아래 끝에 조금만 보임 (높이 {obj['bbox'][3]:.0f}px, 로봇 바로 앞): 먼 쪽 끝 {r_top:.1f}cm - {SLIVER_IN_CM} = {r:.1f}cm 를 손가락 좌우로 수직으로 잡음")
         px, py = float(xs_s.mean()), float(r_to_y(r, table))
         wrist_est, stand, mid, h = 90, None, False, 0.0
+    # Task 2 (12/13): 각진 물체가 비스듬히 놓였거나 화면에 잘려 보이면 '둥근 물체 → 손목 90' 이 틀림.
+    #   물체 가운데를 지나는 방향별 폭(판 위 cm)을 재서, 지금 닫는 방향으로는 그리퍼에 안 들어가고 훨씬 좁은 방향이 들어가면
+    #   그 방향으로 닫고 잡을 점도 그 폭의 가운데로 옮김 ('로봇 쪽 끝 + 반폭' 은 비스듬한 상자에서 모서리 근처가 됨).
+    #   이 자리에서 실패한 손목 각도(AVOID_WRIST)와 같은 방향이면 다른 방향 중 가장 좁은 쪽으로 (사용자: "계속 같은 회전각으로 실패")
+    box_dir, true_w, box_mid = None, None, False
+    if BOX_WRIST and not soft and stand is None and not sliver and obj.get('name') != 'plastic' and not obj.get('far_view'):
+        ys_m, xs_m = np.nonzero(mask)
+        cxm, cym = float(xs_m.mean()), float(ys_m.mean())
+        hb = h_hint if h_hint > 0 else BOX_H
+        if mask[int(cym), int(cxm)]:
+            ch = chord_dirs(mask, cxm, cym, correct_height(y_to_r(cym, table), hb))
+            cur_img = float(sa) if long_obj else float(wrist_est - 90)          # 지금 계획의 닫는 방향 (화면 각도)
+            cur = min(ch, key=lambda t: wrist_diff(t[0], cur_img))
+            cur_len = float('inf') if cur[3] else cur[1]
+            gmax = grip_gap(10)
+            fit = [t for t in ch if not t[3]]
+            best = min(fit, key=lambda t: t[1]) if fit else None
+            w_of = lambda t: int(round(90 + t[2])) % 180                          # 판 위 방향 → 손목 각도
+            pick = None
+            if (best is not None and cur_len > gmax - CHORD_KEEP_CM and best[1] <= gmax + CHORD_FIT_CM
+                    and best[1] <= BOX_RATIO * cur_len):
+                pick = best
+                notes.append(f"각진 물체: 손목 {wrist_est} 방향은 가운데 폭이 {'화면 밖까지' if cur[3] else '%.1fcm' % cur[1]} 라 그리퍼({gmax:.1f}cm)에 "
+                             f"안 들어감 → 폭 {best[1]:.1f}cm 방향(손목 {w_of(best)})으로 가운데를 잡음")
+            if AVOID_WRIST is not None and wrist_diff(w_of(pick) if pick else wrist_est, AVOID_WRIST) < AVOID_DEG:
+                alt = [t for t in fit if wrist_diff(w_of(t), AVOID_WRIST) >= 30]
+                if alt:
+                    pick = min(alt, key=lambda t: t[1])
+                    notes.append(f'이 자리에서 손목 {AVOID_WRIST} 로 실패 → 다른 방향 중 가장 좁은 쪽 (폭 {pick[1]:.1f}cm, 손목 {w_of(pick)}), 가운데를 잡음')
+            if pick is not None:
+                px, py = float(pick[4][0]), float(pick[4][1])
+                r = correct_height(y_to_r(py, table), hb)
+                h, h_assumed, box_mid = hb, not h_hint > 0, True
+                notes.append(f"거리: 그 폭의 가운데 (높이 {hb:.1f}cm {'가정' if h_assumed else '잰 값'}) {r:.1f}cm")
+                box_dir, true_w = pick, pick[1]
+                wrist_est = w_of(pick)
+        iy, ix = int(round(py)), int(round(px))
+        if box_dir is None and 0 <= iy < FRAME_H and 0 <= ix < FRAME_W and mask[iy, ix]:
+            c0 = min(chord_dirs(mask, px, py, r, 15), key=lambda t: wrist_diff(t[0], float(sa) if long_obj else float(wrist_est - 90)))
+            true_w = None if c0[3] else c0[1]                                    # 잡는 점에서 닫는 방향의 폭 (닿는 높이 계산용)
     grasp_base = int(round(base - (px - FRAME_W / 2) / PX_PER_DEG))
     wrist = wrist_est
     # 손가락이 닫히는 화면 방향과 그 직각 방향 (둥근 물체는 손목 90 = 화면 가로로 닫힘)
     grip_dir, across = (sa, la) if long_obj and not soft else (float(wrist - 90), float(wrist))
     width = short_px / px_per_cm(r)
+    if box_dir is not None:                                       # 방향을 바꿨으면 그 방향의 폭·화면 방향으로
+        grip_dir, across, width = float(box_dir[0]), float(box_dir[0]) + 90.0, box_dir[1]
+    wrist_box = wrist
     close = CLOSE_NARROW if width < NARROW_CM else CLOSE_NORMAL
     # 벌리는 폭: 물체 폭 + 양쪽 여유, 단 옆 물체에 손가락이 닿지 않는 만큼까지만
     cl = side_clearance(np.array([px, py]), grip_dir, across, others, px_per_cm(r))
@@ -1003,7 +1095,7 @@ def plan_grasp(obj, base, table, h_hint=0.0, force=False, others=(), rot=False):
     dz_max = ROLL_DZ_MAX if anchored and obj.get('name') == 'plastic' else None
     # 12/13 142949: 비스듬히 누운 음료팩(19.1cm 손목 0)이 '수직 안 됨 + 앞뒤로 닫으면 기울일 수 없음' → 5라운드 건너뜀.
     #   팩은 높이 약 4cm 상자라 앞뒤 손가락 높이 차 2cm 여도 옆면을 쥠 → 긴 종이(팩)도 ROLL_DZ_MAX 까지 허용
-    if long_obj and obj.get('name') == 'paper':
+    if (long_obj or box_dir is not None) and obj.get('name') == 'paper':
         dz_max = ROLL_DZ_MAX
     dp = plan_descent(r, wrist, gap, dz_max)
     if soft and dp['mode'] is None and soft_edge is not None:
@@ -1081,9 +1173,11 @@ def plan_grasp(obj, base, table, h_hint=0.0, force=False, others=(), rot=False):
             'open': open_angle, 'gap_cm': round(gap, 1),
             'clear_cm': [round(c, 1) if c != float('inf') else None for c in cl],
             'close': close, 'width_cm': round(width, 1),
+            'width_true_cm': round(true_w, 1) if true_w is not None and wrist == wrist_box else None,   # 닫는 방향의 폭 (실측 카메라 환산)
+            'box_dir': bool(box_dir),
             'long_deg': round(la), 'short_deg': round(sa), 'grip_deg': round(grip_deg), 'ratio': round(ratio, 2), 'point': (round(px), round(py)),
             'grip_up': CUP_GRIP_UP if (not long_obj and obj.get('name') == 'plastic' and CUP_CENTER) else 0.0,
-            'h_hint': h_hint, 'h_used': round(float(h), 1), 'h_assumed': h_assumed, 'mid': bool(mid), 'dz_max': dz_max,
+            'h_hint': h_hint, 'h_used': round(float(h), 1), 'h_assumed': h_assumed, 'mid': bool(mid or box_mid), 'dz_max': dz_max,
             'skip': skip, 'notes': notes,
             'cls': obj.get('name'), 'conf': obj.get('conf'), 'shape': obj.get('shape', 'rule')}
 

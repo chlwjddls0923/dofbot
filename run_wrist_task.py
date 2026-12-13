@@ -115,6 +115,8 @@ def contact_close(plan, cls):
     if cls == 'vinyl' or plan.get('grip_up') or not plan.get('width_cm'):
         return None
     gap_open = ag.grip_gap(plan['open'])
+    if plan.get('width_true_cm'):                 # 닫는 방향의 폭을 실측 카메라 환산으로 잰 값이 있으면 그대로 (여유 없이)
+        return ag.grip_angle(max(0.5, min(plan['width_true_cm'], gap_open - 0.5)))
     gap = max(0.5, min(plan['width_cm'] - CONTACT_MARGIN_CM, gap_open - 0.5))
     return ag.grip_angle(gap)
 
@@ -323,6 +325,7 @@ def run(args):
             xy0 = obj_xy(obj, base, table)
             s = spots.find(obj['name'], xy0)
             h_hint = s['h_hint'] if s else 0.0
+            ag.AVOID_WRIST = s.get('wrist_fail') if s else None   # Task 2: 이 자리에서 실패한 손목 각도는 피함
             rot = bool(s and s.get('rot'))                # 지난번에 물체 위에서 닿고 빈손으로 닫힘 → 손목을 90도 돌려 봄 (컵)
             obj, plan = choose_plan(objs, base, tbl, h_hint, first=target, rot=rot)
             if obj is None:
@@ -462,6 +465,7 @@ def run(args):
                     hh = 0.5                              # 높이를 가정하고 갔는데 책상 높이에서 닿음 → 납작한 물체일 수 있음
                     print(f"  높이 {plan['h_used']}cm 를 가정했는데 책상 높이에서 닿음 → 다음엔 납작한 물체로 보고 거리 계산")
                 s = spots.fail(yolo_cls, xy, 1, hh)
+                s['wrist_fail'] = plan['wrist']
                 n = s['n']
                 if (cls == 'plastic' and not plan['mid'] and res['contact_z'] is not None and res['contact_z'] - ag.table_at(res['r']) >= 2.0
                         and res['grip_real'] is not None and res['close'] - res['grip_real'] < ag.STALL_DEG):
