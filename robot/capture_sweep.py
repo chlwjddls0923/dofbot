@@ -2,6 +2,9 @@
 """
 DofBot 자동 녹화 스크립트 (팔이 자세들을 도는 동안 영상으로 저장)
 
+최종 실행도 이 파일을 씀: Arm (서보 연결. write6 은 arm_ik.LIMITS 로 잘라서 보냄), I2C_BUS, ARM_LIB_DIR 를
+grasp·auto_grasp·place·tools 가 불러 씀. 그 밖(Camera, WebView, Recorder, sweep 등)은 학습 사진·영상 촬영 도구
+
   p : 저장된 자세들을 돌며 영상 녹화 (저장된 자세가 없으면 기본 자세 사용, 도중에 s를 누르면 멈춤)
       p 한 번 = 영상 1개 (dataset/session_.../videos/번호_클래스_sceneN.mp4 + 같은 이름 .csv)
   c : 저장된 자세들을 돌며 사진만 촬영 (자세마다 멈춘 뒤 1장씩, 기본 14장. 도중에 s를 누르면 멈춤)
@@ -46,13 +49,12 @@ import cv2
 import numpy as np
 
 from arm_ik import LIMITS
+from wrist_cam import CAM_PATH as CAM_INDEX, FRAME_W, FRAME_H   # 손목 카메라 경로·크기는 wrist_cam 한 곳에
 
 # ================= 설정 =================
-# USB 카메라 고정 경로 (/dev/video0은 CSI 포트라 안 됨. 번호는 재부팅 때 바뀔 수 있음)
-CAM_INDEX = '/dev/v4l/by-id/usb-Sonix_Technology_Co.__Ltd._USB_2.0_Camera-video-index0'
+# USB 카메라는 고정 경로 CAM_INDEX(= wrist_cam.CAM_PATH)로 엶 (/dev/video0은 CSI 포트라 안 됨. 번호는 재부팅 때 바뀔 수 있음)
 I2C_BUS = 1                # DofBot 보드(0x15)가 연결된 버스 (Arm_Lib 기본값 7은 Jetson용)
 ARM_LIB_DIR = '/home/pi/colcon_ws/src/Arm_Lib'
-FRAME_W, FRAME_H = 640, 480
 VIDEO_FPS = 30             # 저장 영상 fps (카메라가 더 느리면 프레임을 복제해 실제 시간 길이를 맞춤)
 VIDEO_FOURCC = 'mp4v'      # .mp4 (이 파이의 OpenCV에서 avc1/H.264 인코더는 안 됨)
 JPEG_Q = 95                # 사진(c, k) 저장 품질
@@ -146,7 +148,7 @@ class Camera:
             self.cap.set(cv2.CAP_PROP_FPS, VIDEO_FPS)
             self.cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
             if not self.cap.isOpened():
-                sys.exit(f'카메라 {CAM_INDEX}번을 열 수 없음. ls /dev/video* 로 번호 확인')
+                sys.exit(f'카메라를 열 수 없음: {CAM_INDEX}  (ls -l /dev/v4l/by-id/ 로 연결 확인, 다른 프로그램이 쓰는지 확인)')
 
     def read(self):
         if self.dry:

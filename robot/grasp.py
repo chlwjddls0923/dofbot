@@ -26,7 +26,8 @@ from capture_sweep import Arm
 HERE = os.path.dirname(os.path.abspath(__file__))
 HOVER_Z = 8.0
 STEP_Z = 0.5          # 한 번에 내려가는 높이 (cm)
-MIN_Z = -5.0          # 모델 기준 이보다 낮게는 안 내려감 (모델에서 책상은 약 -4cm)
+MIN_Z = -5.0          # 옛 바닥 한계 (모델에서 책상을 약 -4cm 로 보던 때). 실제로 내려가는 한계는 판(table_floor.json) + GRIP_CLEAR.
+                      # 이 값은 아직 plan_descent 의 수직/기울임/못 잡음 판정에 쓰여서 바꾸면 계획이 달라짐 (records/code_cleanup_20261215.md 4장)
 DESCEND_TOPS = (2.0, 1.0, 0.0, -1.0)   # 수직 내려가기를 시작할 높이 후보 (높은 것부터)
 CONTACT_DZ = 0.5      # 실제 각도로 계산한 높이가 명령보다 이만큼 이상 높으면 물체/책상에 막힌 것
 BACKOFF_Z = 0.3       # 닿은 뒤 이만큼 올리고 잡음
@@ -35,7 +36,7 @@ GRIP_CLOSE = 120
 GAP_CM = 6.0          # 최대로 벌렸을 때 손가락 간격 (기울여 잡을 때 손가락 높이 차 계산용, 실측 필요)
 LIFT_Z = 8.0
 SETTLE_S = 0.15       # 명령 시간 뒤 더 기다리는 시간 (12/11 0.35 → 0.15, 사용자 "모든 모터 속도 올려서 1개 1분 안")
-PROBE_START_Z = 4.0   # 물체 높이를 모를 때 여기(책상 위 약 8cm)까지는 한 번에 내려가고 그 아래만 0.5cm씩 확인 (12/11 8cm부터 21단계 → 13단계)
+PROBE_START_Z = 4.0   # 물체 높이를 모를 때 여기(모델 4cm = 판 위 약 5~6cm)까지는 한 번에 내려가고 그 아래만 0.5cm씩 확인 (12/11 8cm부터 21단계 → 13단계)
 TILT_DZ_MAX = 1.5     # 기울여 잡을 때(16cm 밖) 두 손가락 끝 높이 차 허용. 16cm 안은 수직이라 항상 수평
                       # 12/11: 0.6 → 0.2(사용자 "수평 아님") → 1.5(사용자 "16cm 넘으면 수평 아니어도 중간을 잡게")
                       # 12/12: 1.5 → 4.0 (사용자 "허용치 올려". 시험장 물건 방향을 정할 수 없음. 24cm 대각선 병이 3.6cm.
@@ -157,7 +158,9 @@ def close_grip(arm, q5, close, log=print, hold=None, settle_hold=None, level=Non
     """그리퍼를 닫으면서 0.04초마다 각도를 읽어, 물체에 걸려 GRIP_STALL_S 동안 거의 안 움직이면
     바로 명령을 (걸린 각도 + hold) 로 낮춤. 끝까지 밀며 서보가 최대 힘으로 버티는 시간을 1~1.5초 → 약 0.15초로.
     q5: 1~5번 관절 각도 (지금 자세 그대로, joints5 또는 read6()[:5])
-    돌려줌: (보낸 첫 명령, 닫는 중 걸린 각도 또는 None, 멈춘 뒤 각도, 최종 명령값, 기록)"""
+    돌려줌: (첫 명령, 닫는 중 걸린 각도 또는 None, 멈춘 뒤 각도, 최종 명령값, 기록)
+    첫 명령은 level 이 없으면 실제로 보낸 [1~5번, close], level 이 있으면 보내지 않은 목표 [*q5, close]
+    (level 은 그리퍼를 조금씩 닫으며 그때마다 팔 자세를 같이 보냄)"""
     if hold is None and settle_hold is not None:
         hold = settle_hold + 3              # 12/13 단단한 물체: 처음부터 +15 로 밀면 멈출 때까지 소리 (142329 세운 야구르트) → 조금만
     hold = HOLD_EXTRA if hold is None else hold

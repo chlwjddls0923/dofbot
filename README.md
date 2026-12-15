@@ -64,6 +64,7 @@ tools/stop_robot.py              # 멈추기 (맥에서는 ssh dofbot /home/pi/c
 - `detect_yolo.py` → `wrist_cam.py`. 손목 카메라 열기만 남김.
 - 관절 범위 `LIMITS` 를 `capture_sweep.py` 에서 `arm_ik.py` 로 옮김.
 - 같은 사진의 YOLO 결과를 최근 4장 기억 (9b8d51f, 속도).
+- 옛 주석·설명을 지금 코드와 맞춤 (`STALL_DEG`, `NEAR_Y`, `check_held` 등). `arm_ik.descent_plan` 의 옛 기본값을 빼고, `capture_sweep.py` 의 카메라 경로는 `wrist_cam.py` 에서 가져옴. 고치기 전과 서보 명령 기록이 8개 시나리오 모두 같음 (records 3-5).
 
 로봇 없이 확인한 방법
 
@@ -123,7 +124,7 @@ tools/stop_robot.py              # 멈추기 (맥에서는 ssh dofbot /home/pi/c
 |---|---|
 | `stop_robot.py` | 멈추기: 실행 중 프로그램 강제 종료 → 그리퍼 벌림 → 4 cm 올림 → 기본 자세 |
 | `probe_table.py` | 판 높이 탐침 (닿을 때까지 내려가 기록). 12/13 오전 방식이라 판을 눌러 낮게 재짐. 지금 `table_floor.json` 은 자 실측 |
-| `place_calib.py` | 수거 위치 실측 |
+| `place_calib.py` | 거리 보정 확인: 물건을 아는 거리에 내려놓고 관찰 자세에서 찍어, 사진으로 계산한 거리와 비교 (12/13) |
 | `grip_test.py` | 그리퍼 쥐는 힘 시험 |
 
 초기 개발 코드 (main 에서 지움, `legacy` 브랜치에 있음)

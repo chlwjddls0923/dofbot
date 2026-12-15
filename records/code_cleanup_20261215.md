@@ -28,7 +28,8 @@
 | c4972e9 | 보고서 | `report`: 그림·문서 생성 스크립트의 경로와 인자를 저장소 기준으로 바꿈. `old_single_column.html` 삭제 |
 | 47fcff1 | 시뮬레이션 | `sim/offline_equiv` 추가. `check_mujoco` 를 지금 코드에 맞춤 (처음 커밋부터 컴파일되지 않던 것도 고침) |
 | d3d080e | 주석 | 판 높이 주석을 지금 `table_floor.json`(자 실측)과 맞춤 |
-| (이 기록과 같은 커밋) | 문서 | README(브랜치·바뀐 것·남긴 것), `.gitignore` 에 최종 모델 예외 |
+| 99a258e | 문서 | README(브랜치·바뀐 것·남긴 것), `.gitignore` 에 최종 모델 예외 |
+| (3-5 와 같은 커밋) | 주석·정리 (동작 같음) | 옛 주석·설명을 지금 코드와 맞춤, `descent_plan` 의 옛 기본값을 뺌, `capture_sweep` 의 카메라 경로·크기를 `wrist_cam` 에서 가져옴 (3-5) |
 
 지운 파일은 모두 `legacy` 브랜치에 있다. 지운 파일 목록:
 
@@ -100,6 +101,30 @@
 - 관절 범위 경고 21개: 1번 150 에서 좌우 보정(`LATERAL_CM`)을 더하면 명령이 150 을 넘어 잘린다 (예: 158.2 → 150). 코드를 바꿔서 생긴 것이 아니라 원래 있던 동작이다.
 - 기구학만 보는 시뮬레이션이다. 카메라, 물체, 잡기 물리는 없다.
 
+### 3-5. 결과가 바뀌지 않는 추가 정리 (12/15 밤)
+
+사용자 질문: "결과가 달라지는 거 뺴고 더 고칠 수 있는게 있어?" → 주석·설명과 결과가 같은 코드 정리만 하기로 함 (사용자 "ㅇㅇ").
+
+고친 것:
+
+| 파일 | 내용 |
+|---|---|
+| `auto_grasp.py` | 주석·설명만: `STALL_DEG`(기록용이 아니라 '빈손이면 손목 90도 돌림' 판단에도 씀), `TABLE_Z`(table_floor.json 이 없을 때만 씀), `NEAR_Y`·`NEAR_Y_CENTER`(R_KEEP_MAX 때문에 실제로 걸러내는 물체가 없음), `DEFAULT_H`(recheck 는 legacy 에만), `GRIP_GAP`, `BASE_RANGE`, `find_objects`, `check_held`(12/13 '더 닫아 보기' 단계 추가) |
+| `auto_grasp.py` | `pick_target`: 사진 목록을 `(1번, 사진, 앞 보기 자세인가)` 로 바로 풀어 씀. 목록을 만드는 곳이 하나뿐이고 늘 세 값이라 동작 같음 |
+| `auto_grasp.py` | `CLOSE_NORMAL`·`MAX_WIDTH_CM`: 주석만 붙임. 최종 닫기 값·계획에는 영향이 없지만, 지우면 result.json 메모('닫기 120 → 150', '그리퍼보다 넓음')가 바뀌어서 지우지 않음 |
+| `grasp.py` | 주석만: `MIN_Z`(옛 바닥 한계, 판정에는 아직 씀), `PROBE_START_Z`(모델 4cm = 판 위 약 5~6cm), `close_grip` 이 돌려주는 첫 명령 |
+| `arm_ik.py` | 설명의 높이 기준(모델 z, 실제 판은 약 0.9~2cm 아래). `descent_plan` 의 옛 기본값(손목 90, 6.0cm, 0.6cm)을 빼고 부르는 곳이 넘기게 함. 부르는 곳은 `grasp.plan_descent` 하나이고 늘 값을 넘김 |
+| `capture_sweep.py` | 머리말에 최종 실행도 이 파일의 `Arm`·`I2C_BUS`·`ARM_LIB_DIR` 를 쓴다고 적음. 카메라 경로·크기를 `wrist_cam` 에서 가져옴(값 같음). 카메라 오류 문구를 지금 경로 방식에 맞춤 |
+| `README.md` | `place_calib.py` 설명을 고침 (수거 위치 실측 → 거리 보정 확인) |
+
+확인 (모두 같음):
+
+- 서보 명령 기록 (3-1 의 8개 시나리오): 고치기 전 main(99a258e)과 비교해 8개 모두 기록과 result.json 이 같음. legacy 와의 비교는 3-1 과 같음 (7개 같음, t2_relabel 은 의도한 차이). YOLO 호출 수도 3-1 의 '후'와 같음.
+- 단위 시험: lazy_masks 결과 파일이 고치기 전 main 과 같음(cmp). bins_check·claude_fallback 출력도 3-2 와 같음.
+- MuJoCo: `check_mujoco.py` 출력 전체가 고치기 전과 같음(cmp).
+- `arm_ik.py` 명령: `fk 120 0 1`, `ik 15 8` 결과 같음.
+- 모든 robot 모듈 import 와 py_compile 통과. `capture_sweep.CAM_INDEX` 가 `wrist_cam.CAM_PATH` 와 같고 640×480.
+
 ## 4. 실물 시험이 필요해서 남긴 것
 
 괄호 안은 `records/code_audit_20261215.md` 의 항목 번호.
@@ -130,5 +155,10 @@
   git push origin legacy
   ```
 - 원격의 feat/* 브랜치 삭제 (main 에 모두 병합됨). 사용자가 직접 지움.
-- 동작과 무관해 손대지 않은 것: `arm_ik.descent_plan` 의 기본값 dz_max 0.6·gap_cm 6.0 (A62). 부르는 곳(`grasp.plan_descent`)이 늘 값을 넘긴다.
+- 결과는 같지만 하지 않은 것:
+  - `side_clearance`·`cup_axis` 의 픽셀 반복 계산을 numpy 로 바꾸기. 계획 전체가 약 28 ms 라 효과가 작음.
+  - `capture_sweep.py` 안의 녹화 도구 부분 정리. 학습용 촬영 도구라 최종 실행과 관계없음.
+- 로봇 동작은 같고 기록 글자만 바뀌는 것: '둥근 병이라 3.0 cm까지 허용' 메모가 종이일 때도 나옴. 고치면 result.json 메모만 바뀜. 사용자가 고르지 않아 그대로 둠.
+- 결과는 같아야 하지만 여기서 확인할 수 없는 것: 학습 스크립트의 겹치는 함수 합치기(비교할 데이터가 DGX 에만 있음), 파이 패키지 버전 목록(파이에서 확인해야 함).
+- 파일이 없을 때 동작이 달라져서 뺀 것: 판 높이 파일 읽기를 하나로 합치기, `TABLE_Z`·3점 거리 표 대체값 정리.
 - 재현에 필요한데 저장소에 없는 것은 그대로 없다: seg_v1_n150 을 만든 코드, index.csv 스크립트, calib_y_to_r.json·box_plan.CAM 을 맞춘 스크립트 (점검 4장).

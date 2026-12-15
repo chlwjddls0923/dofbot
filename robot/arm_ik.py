@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """
-DofBot 평면 기구학 (팔이 뻗은 방향의 거리 r, 탁자 위 높이 z, 단위 cm)
+DofBot 평면 기구학 (팔이 뻗은 방향의 거리 r, 높이 z, 단위 cm)
+z 는 모델 기준 높이. 실제 판(우드락)은 모델 z 0 보다 약 0.9~2cm 아래 (거리마다 다름, table_floor.json 실측)
 
 각도 규칙 (실제 관찰로 확인):
   2·3·4번이 모두 90이면 팔이 똑바로 위. 2번이 90보다 크면 뒤로 젖혀짐.
@@ -23,7 +24,7 @@ LIMITS = {
     6: (10, 170),   # 그리퍼 (작을수록 벌어짐, 클수록 닫힘)
 }
 
-H0 = 10.75    # 탁자 ~ 어깨 축 높이
+H0 = 10.75    # 모델 z 0 ~ 어깨 축 높이 (실제 판까지는 table_floor.json 만큼 더)
 L2 = 8.285    # 어깨 ~ 팔꿈치
 L3 = 8.285    # 팔꿈치 ~ 손목
 L4 = 17.375   # 손목 ~ 그리퍼 끝
@@ -117,13 +118,14 @@ def lowest_reach(r, z_from, z_min, step=0.5):
     return low, tilt
 
 
-def descent_plan(r, tops, z_min, wrist=90, gap_cm=6.0, max_vertical_tilt=8, max_tilt=45, dz_max=0.6):
+def descent_plan(r, tops, z_min, wrist, gap_cm, max_vertical_tilt=8, max_tilt=45, *, dz_max):
     """거리 r에서 내려가는 방법을 정함 → dict(mode, a4, top, floor, tilt, dz, why).
       vertical:  그리퍼를 수직(±8도) 한 방향으로 고정 (약 10~16cm)
       tilt:      수직은 안 되지만 한 방향(최대 45도 기울기)으로 고정 가능 + 손가락이 좌우로 닫혀 높이 차가 작음
       tilt_var:  한 방향 고정도 안 됨 (약 20cm 이상) → 높이마다 수직에 가장 가까운 각도. 손가락 높이 차가 작을 때만
       None:      못 잡음 (why에 이유)
-    floor: 내려갈 수 있는 가장 낮은 높이 (tilt_var는 먼 거리에서 책상까지 못 내려갈 수 있음)"""
+    floor: 내려갈 수 있는 가장 낮은 높이 (tilt_var는 먼 거리에서 책상까지 못 내려갈 수 있음)
+    wrist·gap_cm·dz_max 는 부르는 곳(grasp.plan_descent)이 늘 넘김. 예전 기본값(손목 90, 6.0cm, 0.6cm)은 12/11 이전 값이라 뺌"""
     for t in tops:
         a = vertical_angle(r, t, z_min, max_vertical_tilt)
         if a is not None:

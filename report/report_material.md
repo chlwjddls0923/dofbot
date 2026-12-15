@@ -969,3 +969,16 @@
 - 실물 시험이 필요해서 남긴 것: 앞 보기 결과 미사용, MIN_Z 판정, 옛 화면 축척·거리 표, 판 높이 표 24 cm, 대기 시간, rot 무시, 옆 잡기 판정 어긋남 등
   - 상세는 records/code_cleanup_20261215.md 4장, README '실물 시험이 필요해서 main 에서도 그대로 둔 것'
 - push 는 하지 않음 (사용자가 `git push origin main`, `git push origin legacy`)
+
+### 6-38. 결과가 바뀌지 않는 추가 정리 (12/15 밤, 사용자 "결과가 달라지는 거 뺴고 더 고칠 수 있는게 있어?" → "ㅇㅇ")
+- 주석·설명을 지금 코드와 맞춤
+  - `STALL_DEG`: '기록용'이 아니라 '빈손이면 손목 90도 돌림' 판단에도 씀
+  - `NEAR_Y`·`NEAR_Y_CENTER`: R_KEEP_MAX 때문에 실제로 걸러내는 물체가 없음
+  - `check_held`: 12/13 에 넣은 '더 닫아 보기' 단계를 설명에 넣음
+  - `MIN_Z`·`PROBE_START_Z`·`TABLE_Z`·`arm_ik` 높이 기준: 옛 책상 높이(−4 cm) 설명을 table_floor.json(자 실측) 기준으로
+  - README `place_calib.py` 설명 (수거 위치 실측 → 거리 보정 확인)
+- 결과가 같은 코드 정리: `descent_plan` 옛 기본값 제거, `capture_sweep` 카메라 경로를 `wrist_cam` 한 곳에, `pick_target` 사진 목록 풀기
+  - `CLOSE_NORMAL`·`MAX_WIDTH_CM` 은 지우면 result.json 메모 글자가 바뀌어 주석만 붙임
+- 확인: 고치기 전 main 과 서보 명령 기록·result.json 8개 시나리오 모두 같음, 단위 시험·MuJoCo 출력·arm_ik 명령 같음
+- 하지 않은 것: numpy 전환(효과 작음), '둥근 병' 메모 글자 고침(사용자가 고르지 않음), DGX·파이가 있어야 확인되는 정리
+- 상세: records/code_cleanup_20261215.md 3-5, 5장
