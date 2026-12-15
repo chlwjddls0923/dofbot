@@ -2,10 +2,16 @@
 
 손목 카메라 하나로 쓰레기를 찾고(YOLO11n-seg), 종류를 정하고(Task 2는 확신도 0.93 미만일 때 Claude), 관절 각도를 직접 계산해 색종이 3곳(파랑 종이 · 빨강 플라스틱 · 초록 비닐)으로 옮깁니다.
 
-## 최종 버전 (12/14 평가 기준)
+## 브랜치
 
-이 저장소는 `main` 브랜치 하나만 둡니다. 개발 중 쓰던 브랜치(feat/task2, feat/wrist-seg-manual, feat/wrist-labeling, feat/pi-field-1212)는 모두 `main`에 병합해 커밋 기록으로 남겼습니다.
-파이의 `~/choi/dofbot_task2` 폴더가 이 코드(Task 1·2 공용)입니다.
+| 브랜치 | 코드 | 로봇에서 돌려 봤나 |
+|---|---|---|
+| `legacy` | 12/14 평가 때 쓴 코드 그대로. 파이 `~/choi/dofbot_task2` 와 같은 내용. 맨 위 커밋(020f240)은 12/15 코드 점검 기록(`records/code_audit_20261215.md`)만 더한 것 | 예 (평가 결과는 아래) |
+| `main` | 12/15 로봇을 반납한 뒤 정리한 코드. 쓰이지 않는 코드와 초기 개발 파일을 지우고, 로봇 없이 확인할 수 있는 고침만 넣음 | **아니요.** 로봇 없이만 확인함 ([main 에서 바뀐 것](#main-에서-바뀐-것-1215)) |
+
+평가 때 쓴 코드를 그대로 보려면 `git checkout legacy`. 개발 중 쓰던 브랜치(feat/task2, feat/wrist-seg-manual, feat/wrist-labeling, feat/pi-field-1212)는 모두 `main`에 병합해 커밋 기록으로 남겼습니다.
+
+## 실행
 
 ```bash
 # 파이 (Raspberry Pi 5)
@@ -19,6 +25,8 @@ tools/stop_robot.py              # 멈추기 (맥에서는 ssh dofbot /home/pi/c
 
 파이의 `~/choi/dofbot_task2` 폴더는 이 저장소의 `robot/` 폴더와 같은 구성입니다 (파일이 한 폴더에 모여 있어야 서로 불러 씀).
 
+명령은 두 브랜치가 같습니다. main 코드는 로봇에서 돌려 보지 않았으니, 로봇에서 처음 돌릴 때는 `--once`(하나만 옮기고 끝)로 먼저 확인하세요.
+
 ## 평가 결과 (12/14 월, 실제 시험)
 
 | 공지 Test | 물체 | 결과 |
@@ -30,6 +38,55 @@ tools/stop_robot.py              # 멈추기 (맥에서는 ssh dofbot /home/pi/c
 
 정확도 k/N은 공지 기준(해당 색종이에 놓고 그리퍼를 열면 성공)입니다. 완료 시간은 기록하지 않았습니다.
 최종 보고서(12/14 제출)에는 이 결과가 없고, 연습 실행 결과(1분 56초에 6개 등)만 있습니다.
+이 결과는 `legacy` 브랜치 코드로 낸 것입니다.
+
+## main 에서 바뀐 것 (12/15)
+
+로봇을 반납한 뒤라 실물로 시험할 수 없어서, **로봇 없이 확인할 수 있는 것만** 바꿨습니다. 무엇을 왜 바꿨는지는 `records/code_cleanup_20261215.md`에 있습니다.
+
+동작이 바뀐 고침 3개 (모두 12/15 코드 점검에서 찾은 결함)
+
+| 커밋 | main | legacy |
+|---|---|---|
+| dd22899 | Task 2: Claude 응답을 처리하다 예상 밖 오류(응답 형식 등)가 나도 YOLO 종류로 대신하고 계속함 | 실행 전체가 멈춤 |
+| 90b1cb5 | Task 2: Claude 가 종류를 바꿔 다시 계획한 뒤에도 '옆 물체와 가까워도 시도'를 적용함 | 그 물체를 건너뛰다 4번 실패로 남길 수 있음 |
+| e902a45 | `bins.json` 이 없거나 종류별 값(base, r, drop_z)이 빠졌으면 시작할 때 멈춤 | 옛 예시 위치(1번 150, 거리 25)에 조용히 놓음 |
+
+동작이 같은 정리
+
+- 쓰이지 않는 코드를 지움:
+  - 규칙 방식 검출
+  - `--claude`(Claude 가 검출까지 하던 12/11~12 방식)와 `--force-cls`
+  - 닿은 높이로 다시 계획하기(recheck)
+  - 늘 켜져 있던 전환 스위치의 꺼진 쪽 분기
+  - `grasp.py`·`auto_grasp.py`·`place.py` 단독 실행 명령
+- 초기 개발 파일 8개를 지움. `legacy`에 그대로 있음 (아래 표).
+- `detect_yolo.py` → `wrist_cam.py`. 손목 카메라 열기만 남김.
+- 관절 범위 `LIMITS` 를 `capture_sweep.py` 에서 `arm_ik.py` 로 옮김.
+- 같은 사진의 YOLO 결과를 최근 4장 기억 (9b8d51f, 속도).
+
+로봇 없이 확인한 방법
+
+- `sim/offline_equiv/`: `run_wrist_task.run()` 을 가짜 서보·저장 사진·가짜 Claude 로 돌려 legacy 와 서보 명령 기록을 비교했습니다.
+  - 시나리오 8개 중 7개는 기록이 같았습니다.
+  - 다른 1개(t2_relabel)는 90b1cb5 의 의도한 차이입니다.
+  - 9b8d51f(같은 사진 결과 기억) 전후로 YOLO 호출이 시나리오마다 0~14번 줄었습니다.
+- 단위 시험 3개: `bins.json` 검사, Claude 오류 처리, 윤곽 계산에 필요한 마스크를 필요할 때만 만들기.
+- `sim/check_mujoco.py`: 지금 코드가 보내는 자세를 MuJoCo 로 확인했습니다. 책상 아래 0, 자기 충돌 0, 닿을 수 없음 0. 관절 범위 경고 21개는 아래 표의 마지막 줄입니다.
+
+**실물 시험이 필요해서 main 에서도 그대로 둔 것** (`records/code_audit_20261215.md` 1장)
+
+| 항목 | 내용 |
+|---|---|
+| 앞 보기 (`merge_far_view`) | 긴 물체의 먼 끝을 다시 찍어 합친 윤곽이 잡는 거리·잡는 점에 쓰이지 않음. 물체당 약 1초 |
+| 바닥 한계 `MIN_Z` (−5 cm) | 수직/기울임/못 잡음 판정에 아직 쓰임. 실측 판 높이로 바꾸면 132개 조합 중 63개의 판정이 바뀜 |
+| 옛 화면 축척(635/r)·거리 표(`calib_y_to_r.json`) | 옆 여유, 벌림 줄이기, 물체 고르는 순서 등에 쓰임. 로봇 가까운 쪽에서 카메라 모델과 최대 3.7 cm 다름 |
+| 판 높이 표(`table_floor.json`) | 24 cm 까지만 있어 24~31 cm 는 끝값으로 고정 |
+| 대기 시간 | 내려갈 때 0.5 cm 마다 0.35초, 놓을 때 경유점마다 0.15초, 잡힘 확인 뒤 0.7초 복귀 |
+| 손목 돌려 다시 시도(rot) | `box_plan` 이 손목을 정한 물체에서는 무시됨 |
+| 세운 병 옆 잡기 | 가능 판정(`side_reachable`)과 실제 동작(`grasp_side`)의 자세 찾기가 조금 다름 |
+| `box_plan.CAM_H_ABOVE` (27.7 cm) | 카메라 모델이 주는 높이(약 26.5 cm)와 다름. 영향은 0.1 cm 미만으로 추정 |
+| 1번 150 근처 | 좌우 보정(`LATERAL_CM`)을 더하면 1번 명령이 150 을 넘어 잘림 (MuJoCo 관절 범위 경고 21개) |
 
 ### 폴더
 
@@ -37,9 +94,9 @@ tools/stop_robot.py              # 멈추기 (맥에서는 ssh dofbot /home/pi/c
 |---|---|
 | `robot/` | 로봇 실행 코드, 실측 설정, 도구 (아래 표) |
 | `train/` | 라벨링·학습 코드와 기록 (`train/label/records/`), 최종 모델 `train/ncnn_wrist_seg_v5d_c4_rb/` |
-| `records/` | 현장 시험 기록 (12/11~12/13) |
+| `records/` | 현장 시험 기록 (12/11~12/13), 코드 점검·정리 기록 (12/15) |
 | `report/` | 보고서·발표 자료, 근거 대장 (`report/evidence/`), 작업 기록 `report/report_material.md` |
-| `sim/` | MuJoCo로 관절 각도 규약 확인 |
+| `sim/` | MuJoCo로 관절 각도 규약·자세 충돌 확인 (`check_mujoco.py`), 로봇 없이 legacy 와 main 동작 비교 (`offline_equiv/`) |
 
 ### `robot/` 파일
 
@@ -52,9 +109,9 @@ tools/stop_robot.py              # 멈추기 (맥에서는 ssh dofbot /home/pi/c
 | `box_plan.py` | 윤곽 기반 잡기 계획: 길쭉한 물체는 긴 변 직각으로, 세운 컵·병 규칙 |
 | `grasp.py` | 정한 위치로 내려가며 닿음 확인(관절각 FK) → 닫으며 손끝 높이 유지 → 걸림 감지 → 들어올리기 |
 | `place.py` | 종류별 수거 위치(`bins.json`)로 옮겨 놓기, 놓을 때 손목 흔들기 |
-| `arm_ik.py` | 관절 각도 ↔ 그리퍼 끝 위치 (평면 3링크 FK / IK) |
-| `capture_sweep.py` | 서보 연결, 관절 범위 제한, 자세 이동 (다른 파일이 공통으로 씀) |
-| `detect_yolo.py` | YOLO 모델 열기·검출 공통 함수 |
+| `arm_ik.py` | 관절 각도 ↔ 그리퍼 끝 위치 (평면 3링크 FK / IK), 관절 범위 `LIMITS` |
+| `capture_sweep.py` | 서보 연결(`Arm`): 관절 범위로 자른 뒤 자세 이동 (다른 파일이 공통으로 씀). 나머지는 촬영 도구 |
+| `wrist_cam.py` | 손목 카메라 열기와 노출 설정 (legacy 의 `detect_yolo.py` 에서 카메라 부분만 남김) |
 | `claude_cls.py` | Task 2: 목표 물체에 초록 상자를 그린 사진을 Claude API에 보내 재질(paper·vinyl·plastic)을 받음 |
 | `bins.json` | 색종이 수거 위치 (실측) |
 | `table_floor.json` | 판 높이 (자로 잰 5곳) |
@@ -65,11 +122,11 @@ tools/stop_robot.py              # 멈추기 (맥에서는 ssh dofbot /home/pi/c
 | 파일 | 역할 |
 |---|---|
 | `stop_robot.py` | 멈추기: 실행 중 프로그램 강제 종료 → 그리퍼 벌림 → 4 cm 올림 → 기본 자세 |
-| `probe_table.py` | 판 높이 실측 (닿을 때까지 내려가 기록) |
+| `probe_table.py` | 판 높이 탐침 (닿을 때까지 내려가 기록). 12/13 오전 방식이라 판을 눌러 낮게 재짐. 지금 `table_floor.json` 은 자 실측 |
 | `place_calib.py` | 수거 위치 실측 |
 | `grip_test.py` | 그리퍼 쥐는 힘 시험 |
 
-초기 개발 코드 (최종 실행에는 안 씀, 기록으로 둠)
+초기 개발 코드 (main 에서 지움, `legacy` 브랜치에 있음)
 
 | 파일 | 역할 |
 |---|---|
@@ -78,8 +135,11 @@ tools/stop_robot.py              # 멈추기 (맥에서는 ssh dofbot /home/pi/c
 | `scan_detect.py` | 팔을 돌리며 자세마다 YOLO 검출 |
 | `jog_arm.py`, `arm_step.py` | 키보드로 관절 움직이기, 한 단계씩 움직이고 사진 찍기 |
 | `cam_test.py` | 손목 카메라 연결 확인 |
+| `tools/compare_models.py` | 저장 사진으로 모델 두 개 비교 (12/11, 최종 4종 seg 모델과는 맞지 않음) |
 
 아래는 개발 초기(관절 각도 계산·잡기)에 쓴 설명입니다. 코드 경로는 이제 `robot/` 아래입니다.
+아래의 `grasp.py`·`auto_grasp.py` 단독 실행 명령, `--safe`·`--from-top`·`--force-cls` 같은 옵션은 `legacy` 브랜치 코드 기준입니다.
+main 에서는 이 명령들을 지웠고, `arm_ik.py fk` / `arm_ik.py ik` 만 그대로 됩니다.
 
 ---
 
@@ -138,7 +198,7 @@ L3 = 8.285    팔꿈치 ~ 손목
 L4 = 17.375   손목 ~ 그리퍼 끝
 ```
 
-관절 허용 범위 (`capture_sweep.LIMITS`): 2번 40~150, 3번 0~120, 4번 0~120.
+관절 허용 범위 (main 은 `arm_ik.LIMITS`, legacy 는 `capture_sweep.LIMITS`): 2번 40~150, 3번 0~120, 4번 0~120.
 
 ## 2. 각도 규칙
 

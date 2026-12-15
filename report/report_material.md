@@ -939,3 +939,33 @@
 - 지워도 동작이 같은 것: Claude 비동기 잔재(pool·fut), AVOID_WRIST(쓰기만 함), --claude 경로, plan_vertical, chord_dirs 등
 - 깨진 도구: tools/stop_robot.py 등이 ~/choi/dofbot(복구용 폴더) 경로 고정, setup_dgx.sh 에 albumentations 없음, sim/check_mujoco.py 컴파일 안 됨(처음 커밋부터)
 - 점검만 함. 로봇 코드는 고치지 않음(사용자 승인 뒤 진행)
+
+### 6-37. legacy / main 나누기와 코드 정리 (12/15, 사용자 "현재 파일을 레거시 브랜치로 두고 메인에는 보완한 코드로 하자. 실물 측정 없이 할 수 있는 것들만 우선 진행해")
+- 로봇을 반납해서 실물 시험을 할 수 없음
+  - `legacy` 브랜치(020f240) = 12/14 평가 코드 + 점검 기록
+  - `main` = 로봇 없이 확인할 수 있는 정리·고침만. 파이에 올리지 않았고 로봇에서 돌려 보지 않음
+- 동작이 바뀐 고침 3개 (6-36 점검의 결함)
+  - Claude 응답의 예상 밖 오류에도 YOLO 종류로 계속 (dd22899)
+  - Task 2 에서 종류를 바꿔 다시 계획한 뒤에도 '옆 물체와 가까워도 시도' (90b1cb5)
+  - bins.json 이 없거나 값이 빠지면 시작할 때 멈춤 (e902a45)
+- 동작이 같은 정리
+  - 쓰지 않는 코드 삭제: 규칙 검출, --claude, recheck, 늘 True 스위치, 단독 실행 명령
+  - 초기 파일 8개 삭제
+  - detect_yolo → wrist_cam, LIMITS → arm_ik
+  - 마스크를 필요할 때만 계산, 같은 사진 YOLO 결과 4장 기억
+- 도구·학습·보고서 스크립트의 경로와 문서를 지금 코드와 맞춤
+  - stop_robot 등이 복구용 폴더에 고정되어 있던 것
+  - check_mujoco 가 처음 커밋부터 컴파일되지 않던 것 (NUL 바이트)
+- 로봇 없이 확인 (`sim/offline_equiv`): 가짜 서보·저장 사진·가짜 Claude 로 run_wrist_task 를 돌려 legacy 와 서보 명령 기록을 비교
+  - 시나리오 8개 중 7개 같음
+  - t2_relabel 은 의도한 차이 (legacy 는 바뀐 종류로 건너뜀, main 은 시도)
+  - 9b8d51f 전후 YOLO 호출 0~14번 감소 (t1_empty 317 → 303)
+- 단위 시험
+  - 마스크 늦게 계산: 240개 결과 같음
+  - plan_place: 54가지 같음, bins.json 이 없거나 값이 빠지면 main 은 멈춤
+  - Claude 오류: legacy 는 멈추고 main 은 YOLO 로 대신
+- MuJoCo (지금 코드 자세): 책상 아래 0, 자기 충돌 0, 닿을 수 없음 0
+  - 관절 범위 경고 21개: 1번 150 + 좌우 보정이 150 을 넘어 잘림. 원래 있던 것
+- 실물 시험이 필요해서 남긴 것: 앞 보기 결과 미사용, MIN_Z 판정, 옛 화면 축척·거리 표, 판 높이 표 24 cm, 대기 시간, rot 무시, 옆 잡기 판정 어긋남 등
+  - 상세는 records/code_cleanup_20261215.md 4장, README '실물 시험이 필요해서 main 에서도 그대로 둔 것'
+- push 는 하지 않음 (사용자가 `git push origin main`, `git push origin legacy`)

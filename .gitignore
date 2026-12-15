@@ -31,3 +31,6 @@ sim/offline_equiv/out/
 sim/offline_equiv/run/
 sim/offline_equiv/unit/*.json
 sim/offline_equiv/unit/*.pkl
+# 최종 모델은 저장소에 둠 (위 train/ncnn_*/ · *.pt 의 예외)
+!train/ncnn_wrist_seg_v5d_c4_rb/
+!train/ncnn_wrist_seg_v5d_c4_rb/best.pt
