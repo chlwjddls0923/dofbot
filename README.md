@@ -6,10 +6,11 @@
 
 | 브랜치 | 코드 | 로봇에서 돌려 봤나 |
 |---|---|---|
+| `pi` (기본) | 파이에서 실행하는 파일만: 이 브랜치 `robot/` 의 코드 + 최종 모델. 파이 실행 폴더와 같은 구성이고, README 는 성능과 작동 원리 위주 | 아니요 (코드가 main 과 같음) |
 | `legacy` | 12/14 평가 때 쓴 코드 그대로. 파이 `~/choi/dofbot_task2` 와 같은 내용. 맨 위 커밋(020f240)은 12/15 코드 점검 기록(`records/code_audit_20261215.md`)만 더한 것 | 예 (평가 결과는 아래) |
 | `main` | 12/15 로봇을 반납한 뒤 정리한 코드. 쓰이지 않는 코드와 초기 개발 파일을 지우고, 로봇 없이 확인할 수 있는 고침만 넣음 | **아니요.** 로봇 없이만 확인함 ([main 에서 바뀐 것](#main-에서-바뀐-것-1215)) |
 
-평가 때 쓴 코드를 그대로 보려면 `git checkout legacy`. 개발 중 쓰던 브랜치(feat/task2, feat/wrist-seg-manual, feat/wrist-labeling, feat/pi-field-1212)는 모두 `main`에 병합해 커밋 기록으로 남겼습니다.
+파이에서 돌리기만 하려면 `pi`, 학습·시뮬레이션·작업 기록까지 보려면 `main`, 평가 때 쓴 코드를 그대로 보려면 `legacy`. 개발 중 쓰던 브랜치(feat/task2, feat/wrist-seg-manual, feat/wrist-labeling, feat/pi-field-1212)는 모두 `main`에 병합해 커밋 기록으로 남겼습니다.
 
 ## 실행
 
@@ -96,8 +97,9 @@ tools/stop_robot.py              # 멈추기 (맥에서는 ssh dofbot /home/pi/c
 | `robot/` | 로봇 실행 코드, 실측 설정, 도구 (아래 표) |
 | `train/` | 라벨링·학습 코드와 기록 (`train/label/records/`), 최종 모델 `train/ncnn_wrist_seg_v5d_c4_rb/` |
 | `records/` | 현장 시험 기록 (12/11~12/13), 코드 점검·정리 기록 (12/15) |
-| `report/` | 보고서·발표 자료, 근거 대장 (`report/evidence/`), 작업 기록 `report/report_material.md` |
 | `sim/` | MuJoCo로 관절 각도 규약·자세 충돌 확인 (`check_mujoco.py`), 로봇 없이 legacy 와 main 동작 비교 (`offline_equiv/`) |
+
+보고서·발표 자료와 근거 대장(`report/`)은 제출이 끝나 12/16 main 에서 뺐습니다. `git checkout 083e50b -- report` 로 되살릴 수 있고, `legacy` 에도 있습니다.
 
 ### `robot/` 파일
 
