@@ -310,10 +310,26 @@ def fg_mask(img, thr=DET_THR):
     return cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((CLOSE_PX, CLOSE_PX), np.uint8))
 
 
+_DET_CACHE = []              # [(검출기, 사진, YOLO 결과)] 최근 몇 장. 사진 객체를 같이 쥐고 있어 id 가 재사용되지 않음
+DET_CACHE_N = 4
+
+
+def yolo_cached(img, det):
+    """det(img) (기본 확신도). 같은 사진 객체를 near_y 만 바꿔 다시 물을 때 YOLO 를 다시 돌리지 않음 (파이 약 0.15s).
+    물체 dict 는 부를 때마다 새로 만듦 → 같은 dict 를 돌려주는 것은 find_objects 의 _LAST_FIND 만."""
+    for d0, im, res in _DET_CACHE:
+        if im is img and d0 is det:
+            return res
+    res = det(img)
+    _DET_CACHE.insert(0, (det, img, res))
+    del _DET_CACHE[DET_CACHE_N:]
+    return res
+
+
 def detect_objects_yolo(img, det, near_y=NEAR_Y):
     """YOLO 상자 → 물체 dict (hull, mask, area, bbox, cx, cy, bottom, touches_bottom, cls, name, conf, box, shape)."""
     h, w = img.shape[:2]
-    boxes = [d for d in det(img) if d[0][3] >= near_y]                    # 책상 밖 배경 제거 (아래끝이 near_y 보다 위면 뺌)
+    boxes = [d for d in yolo_cached(img, det) if d[0][3] >= near_y]                    # 책상 밖 배경 제거 (아래끝이 near_y 보다 위면 뺌)
     if not boxes:
         return []
     masks = []                                  # fg_mask·sheet_mask 는 seg 윤곽이 없을 때만 필요 → 그때 한 번만 계산
