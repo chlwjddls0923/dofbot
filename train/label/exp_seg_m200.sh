@@ -4,7 +4,9 @@
 # 두 가지 시작점을 비교하고 val 의 mask mAP50-95 로 고름 (test 17장은 마지막에 한 번만):
 #   m200_coco : COCO 로 학습된 yolo11n-seg.pt 에서 시작
 #   m200_ft   : SAM 마스크로 학습한 seg_v1_n150 에서 시작 (train 장면만 학습한 모델이라 val/test 누수 없음)
-# 설정은 exp_seg_v1.sh 와 같음 (batch 16, A100 MIG 1g.10gb). 사진이 적어서 epoch 를 늘림
+# 설정은 seg_v1_n150 학습 때와 같음 (batch 16, A100 MIG 1g.10gb). 사진이 적어서 epoch 를 늘림
+# seg_v1_n150 은 최종 모델 시작 가중치 사슬의 맨 앞(seg_v1_n150 → m200_ft → v5a_base → v5d_c4_rb)인데,
+#   그 학습 스크립트(DGX 의 exp_seg_v1.sh)와 SAM 마스크 데이터셋은 git 에 올린 적이 없음 → DGX runs/ 의 가중치를 그대로 씀
 set -uo pipefail
 source "$(dirname "$0")/../env.sh"
 DS=$ROOT/dataset_seg_m200

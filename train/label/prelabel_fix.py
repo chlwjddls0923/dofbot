@@ -14,10 +14,14 @@ Shape indices always refer to the original pre-label (relabel -> merge/delete ->
 usage: python prelabel_fix.py --src prelabel_m200ft --index index.csv --out prelabel_m200ft_fixed
        python prelabel_fix.py --src v5b_new_pre --index v5b_new_sheets/index.csv --out v5b_new_fixed \
            --fixes records/fix_v5b_new.json      (lists from a json instead of the ones below)
+주의: --fixes 를 빼면 아래 12/11 m200ft 목록(번호)이 그대로 적용된다. m200ft 가 아닌 세션에는 꼭 --fixes 를 준다.
+  index.csv(번호 → 사진 파일)를 만드는 스크립트는 저장소에 없다 (train/README.md '저장소에 없는 것').
 """
 import argparse, csv, json, os, shutil
 import numpy as np, cv2
 
+# 12/11 prelabel_m200ft 검수 결과 (records/prelabel_m200ft_check.md, 사진별 결과는 prelabel_m200ft_fix_log.csv).
+# 번호는 그때 index.csv 의 no. v5a 데이터를 같게 다시 만들려고 남겨 둠 — 다른 세션은 --fixes json 을 쓴다
 EXCLUDE = [1, 2, 3, 4, 9, 10, 11, 12, 27, 37, 45, 93, 95, 119, 137, 153, 215, 258, 356, 450, 676]
 CLEAR = [5, 6, 71]
 DELETE = {8: [2, 3, 4], 13: [2, 3, 4], 14: [2, 3], 16: [2, 3], 24: [2], 25: [1, 2], 57: [2],

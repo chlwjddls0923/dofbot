@@ -6,6 +6,9 @@
 import json, os, sys
 import cv2, numpy as np
 
+# mixed 세션에서 박스 종류를 문구로 정하는 표. 알려진 한계: 'plastic cup' 처럼 표에 없는 문구는 기본값 paper 가 됨
+# (detect.py mixed 프롬프트에 'plastic cup.' 이 있음). v4 라벨(raw_v1b)을 그대로 다시 만들려고 고치지 않음.
+# 실제 v4 val/test(tags_v4.json)에는 한 사진에 여러 종류가 섞인 경우가 없었음 (12/15 점검)
 PHRASE_CLS = [('paper', 'paper'), ('carton', 'paper'), ('bottle', 'plastic'), ('wrapper', 'vinyl'), ('bag', 'vinyl')]
 MIN_SCORE = 0.25
 FULL_AREA, FULL_SCORE = 0.8, 0.5      # 화면 80% 이상 덮는데 점수 0.5 미만 → 빈 사진 오검출

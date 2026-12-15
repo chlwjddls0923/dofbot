@@ -9,7 +9,9 @@ raw_vN ─▶ folds ─▶ 교차 학습 2개 ─▶ mine (후보) ─▶ 사람
 raw_vN ─▶ tag (val/test 물건 이름) ─▶ obj_eval (물건별 점수)
 ```
 
-**결과:** yolo11n, test 에서 잘 보이는 물체 97.3%, 종류 틀림 0 → [`records/results_v4.md`](records/results_v4.md)
+**최종 결과:** `v5d_c4_rb` (YOLO11n-seg, 4종), test(선택 뒤 한 번) 원본 474/493, 평가 환경 변형 33종 합계 96.6% → [`records/robust_v5d.md`](records/robust_v5d.md).
+최종 모델까지의 순서, 다시 만드는 명령, 저장소에 없는 입력은 [`../README.md`](../README.md).
+(12/07 v4 상자 모델: test 에서 잘 보이는 물체 97.3%, 종류 틀림 0 → [`records/results_v4.md`](records/results_v4.md). 위 그림은 이 v4 단계 흐름)
 
 | 파일 | 역할 | venv |
 |---|---|---|
@@ -21,16 +23,15 @@ raw_vN ─▶ tag (val/test 물건 이름) ─▶ obj_eval (물건별 점수)
 | `folds.py` | train+val 장면을 반으로 나눈 2-fold (test 장면은 절대 안 넣음) | 아무거나 |
 | `mine.py` | 교차 모델 예측 vs 라벨 → 후보(miss / doubt / cls) + 그림 | train |
 | `apply.py` | 검수에서 고른 후보만 새 raw 폴더에 반영 | labeling |
-| `tag.py` | val/test 박스에 물건 이름(ball, carton, chocopie, snack, bag, bottle) | labeling |
-| `obj_eval.py` | 물건별 찾음·종류 틀림·못 찾음, 헛검출 | train |
-| `compare_rule_yolo.py` | auto_grasp 규칙 방식 vs YOLO (가짜 검출·놓침·고른 물체) | train |
-| `offline_plan.py` | 로봇 없이 auto_grasp 잡기 계획 시험 (규칙 vs `--model`) | train |
+| `tag.py` | v4: val/test 박스에 물건 이름(ball, carton, chocopie, snack, bag, bottle) | labeling |
+| `obj_eval.py` | v4: 물건별 찾음·종류 틀림·못 찾음, 헛검출 (`--show` 폴더에 틀린 것 목록 bad.json) | train |
+| `offline_plan.py` | 로봇 없이 auto_grasp 잡기 계획 시험 (`--model` YOLO, `--repo ../../robot`). 12/08 의 규칙 방식 비교(`compare_rule_yolo.py`, 결과 `records/compare_v1.md`)는 규칙 방식 검출(`detect_objects`)이 main 의 `robot/auto_grasp.py` 에서 빠져 main 에서는 돌릴 수 없음. 그때 로봇 코드는 `legacy` 브랜치 | train |
 | `manual_to_yolo.py` | X-AnyLabeling 수작업 다각형 json → YOLO seg 데이터셋 (기존 split 유지, 12/11 사진은 바퀴·영상은 영상 단위 묶음, `--test-groups`) | 아무거나 |
 | `exp_seg_m200.sh` | 수작업 200장으로 yolo11n-seg 학습 (COCO 시작 vs seg v1 시작) | train |
 | `exp_seg_v5.sh` | v5 학습: 수작업 199 + 검수 예비 라벨 839 (`dataset_seg_v5a`), 기준선 `v5a_base` / 12/11 새 데이터 596장 더한 `dataset_seg_v5b` 로 `v5b_base` | train |
 | `prelabel_seg.py` | seg 모델로 예비 다각형 라벨 (X-AnyLabeling json) + 검수 순서표 `review.csv` | train |
 | `prelabel_geomcheck.py` | 예비 라벨 숫자 검사: 가는 선·모서리 조각·색지 색·겹침 → csv | train |
-| `prelabel_fix.py` | 검사 결과를 예비 라벨에 적용(제외·삭제·합치기·종류 바꾸기·가는 선 제거), 새 폴더로 출력. `--fixes` 로 목록 json 지정 | train |
+| `prelabel_fix.py` | 검사 결과를 예비 라벨에 적용(제외·삭제·합치기·종류 바꾸기·가는 선 제거), 새 폴더로 출력. `--fixes` 로 목록 json 지정 (없으면 12/11 m200ft 목록) | train |
 | `prelabel_autofix.py` | 규칙으로 `prelabel_fix.py` 수정 목록 만들기: 가시 정리, 중복 조각 지움(`--dup`), 엉킨 사진 뺌(`--tangle`), `--only vinyl`, 손으로 고른 `--exclude` | train |
 | `objlabel.py` | 마스크 색으로 물건 이름 붙이기(구긴 종이·주스팩·접은 비닐·주황 봉지·초코파이·요구르트병·흰 컵) + 애매한 것 확인 시트 | train |
 | `objsheet_all.py` | 물체 조각 전부를 자동 이름별로 모은 8×8 확인 시트 (`#id 종류`) | train |
@@ -45,15 +46,15 @@ raw_vN ─▶ tag (val/test 물건 이름) ─▶ obj_eval (물건별 점수)
 | `make_rot90.py` | 비닐 있는 train 사진을 90° 돌려 더한 데이터셋 (마스크 좌표도 돌림, over2와 사진 수 같음) | train |
 | `exp_seg_rot90.sh` | 90° 돌린 사진 학습 `v5d_c4_rot90` + 행동 평가 + 자세별 진단 | train |
 | `exp_seg_obj.sh` | 라벨 체계 비교 실험 (`${V}_c3/c4/o7`, 체계별 데이터셋 없으면 만듦) | train |
-| `exp_config.sh` | 두 실험 스크립트 공통 설정: 데이터셋 이름 V, 평가 환경 접두어, epoch, 결과 폴더 (점검용 EPOCHS=1) | train |
+| `exp_config.sh` | 네 실험 스크립트(`exp_seg_obj` / `_follow` / `_rot90` / `_robust`) 공통 설정: 데이터셋 이름 V, 평가 환경 접두어, epoch, 결과 폴더 (점검용 EPOCHS=1) | train |
 | `make_variants.py` | 후속 실험용 train 목록·데이터셋 (장면 단위 서브샘플링, 주황 봉지·접은 비닐 사진 반복, 색온도 변화) | train |
-| `exp_seg_follow.sh` | 후속 실험 실행 (`SCH=cls4 TAG=c4`) | train |
-| `frames_from_video.py` | 손목 카메라 녹화 영상 → 학습용 프레임 (간격·차이 기준으로 비슷한 장면 빼기, 프레임별 자세 csv) | train |
+| `exp_seg_follow.sh` | 후속 실험 실행 (`SCH=cls4 TAG=c4`): seed 1·2, 데이터 25·50·75%. over2·over3·color 는 계획을 바꿔 돌리지 않음 | train |
+| `frames_from_video.py` | 손목 카메라 녹화 영상 → 학습용 프레임 (간격·차이 기준으로 비슷한 장면 빼기, 프레임별 자세 csv). 기본 `--step 15 --diff 15` = 실제로 쓴 값 | train |
 | `prelabel_boxedge.py` | 예비 라벨에서 박스 경계에 잘린 직선 변(번짐) 찾기 | train |
-| `stress_eval.py` | 조명·색온도·흐림·잡음·그림자로 바꾼 사진에서 점수 하락. 1차 12종(`PERTURB`) + 2차 21종(`PERTURB2`: 학습 증강에 없는 종류·더 센 것·겹친 것) | train |
+| `stress_eval.py` | 조명·색온도·흐림·잡음·그림자로 바꾼 사진에서 점수 하락. 1차 12종(`PERTURB`) + 2차 21종(`PERTURB2`: 학습 증강에 없는 종류·더 센 것·겹친 것). 기본은 1차만, `--only` 로 2차 이름도 고름 | train |
 | `train_robust.py` | 사진 변형 증강(albumentations)을 넣은 seg 학습. `--aug rb`(색온도·밝기·잡음·흐림·압축·그림자) / `--aug rb2`(+ 과다 노출·빛 얼룩) | train |
-| `exp_seg_robust.sh` | 환경 변화에 강한 모델 실험: `v5d_c4_rb`, `v5d_c4_rbs` 학습 + 행동 평가 + 변형 시험 | train |
-| `ncnn_parity.py` | 변환 확인: NCNN(480×640, 로봇 코드와 같은 방법으로 엶)과 .pt의 상자·종류·신뢰도 비교 | train |
+| `exp_seg_robust.sh` | 환경 변화에 강한 모델 실험: `v5d_c4_rb`(최종), `v5d_c4_rbs` 학습 + 행동 평가 + 변형 시험. rb2 학습 줄은 주석 | train |
+| `ncnn_parity.py` | 변환 확인: NCNN(480×640, 로봇 코드와 같은 방법으로 엶)과 .pt의 상자·종류·신뢰도 비교 (NMS 는 기본값, 로봇은 agnostic) | train |
 
 ## 환경
 
@@ -133,3 +134,6 @@ python apply.py --raw raw_v1b --out raw_v2 --cands mine_v1/cands.json --accept <
 | `robust_v5d.md` | 평가 방식(테스크 1·2) 정리, 테스크 1 기준 재집계, c4 조명·흐림 변형 시험(노란 조명 60%, 잡음 72%; 흰 컵·접은 비닐·구긴 종이가 약함) → 계획 변경: over2·over3·color 대신 사진 변형 증강 rb / rbs → 결과: 데이터를 늘려도·conf를 낮춰도 안 고쳐짐, rb는 12종 최저 192 → 298(노란 조명 192 → 309, 잡음 229 → 309, 원본 311 → 310), 2차 변형 21종(처음 보는 변화)에서도 rb는 19종이 94~97%, c4는 최저 19% / 틀리는 것은 화면의 2% 미만 조각뿐(2% 이상 290개는 모두 정답) / rb NCNN 확인(상자 1,500개 일치) / 남은 약점(과다 노출·빛 얼룩) 보강 rb2 추가 → rb2는 rb와 동률(33종 합계 10,110 대 10,093, 2% 이상 물건 9,474 대 9,473, 헛것은 61개 많음)이라 rb 유지, 과다 노출은 학습으로 안 풀림(자동 노출이 책상을 176쯤으로 맞춰 실제로는 드묾) → rbs(큰 모델)도 낫지 않고 2.2배 느림 → **최종 `v5d_c4_rb`** → test(선택 뒤 한 번): 원본 474/493(c4 475), 평가 환경 변형 33종 합계 rb 96.6% / c4 82.0%, 최저 rb 87.3% / c4 28.7% |
 | `exp_follow_design.md` | 후속 실험 설계: seed 반복, 서브샘플링(학습 곡선), 적은 물건 반복, 색온도 증강, 스트레스 시험 |
 | `capture_plan_v5c.md` | 평가 환경 추가 촬영: 접은 비닐 1순위, 주황 봉지+초코파이 붙이기 (낮은 높이·색지 위는 필요 없어 뺌) |
+
+물건 수 세기 스크립트 `objcount.py`·`vinyl3.py`·`vinylcount.py`(`video_session_20261212_141455_check.md`)·`allcount.py` 는 그때 한 번 쓴 분석이라
+그 시점 색 규칙 그대로 둡니다 (`objlabel.py` 규칙과 조금 다름). 데이터셋의 물건 이름은 `objlabel.py` 만 정합니다.

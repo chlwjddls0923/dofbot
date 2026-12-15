@@ -73,7 +73,6 @@ def main():
     sel = collections.defaultdict(list)   # name -> [(idx, obj, groups, poly)]
     for r in rows:
         n, k, o = r['name'], int(r['idx']), r['obj']
-        img = f"{a.ds}/{a.split}/images/{n}.jpg"
         L = open(f"{a.ds}/{a.split}/labels/{n}.txt").read().split('\n')
         v = np.array(L[k].split()[1:], float).reshape(-1, 2)
         p = v * [640, 480]

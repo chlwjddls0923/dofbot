@@ -36,7 +36,7 @@ def main():
     man = {int(x) for x in a.exclude.split(',') if x.strip()}
     ex, dl, rl, de = set(man), {}, {}, []
     st = {'사진': 0, '조각': 0, '중복 지움': 0, '엉킴으로 뺌': 0, '종류 바꿈': 0}
-    for r in csv.DictReader(open(a.index)):
+    for r in csv.DictReader(open(a.index, encoding='utf-8-sig')):   # BOM 있는 번호표도 (prelabel_fix.py 와 같게)
         no = int(r['no']); f = r['file']; st['사진'] += 1
         J = json.load(open(os.path.join(a.src, f[:-4] + '.json')))
         S = J['shapes']; H, W = J['imageHeight'], J['imageWidth']; st['조각'] += len(S)

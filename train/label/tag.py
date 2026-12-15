@@ -4,18 +4,18 @@
   python tag.py guess --raw raw_v2 --split split_v1.json --out tags_v2.json      # 추정 + tags_v2_<물건>_N.jpg
   python tag.py fix --tags tags_v2.json --set 12:snack,40:bag                     # 사람이 고친 것 반영
 물건: paper → ball / carton,  vinyl → chocopie / snack / bag,  plastic → bottle
+12/07 v4 상자(detect) 모델의 물건별 평가(obj_eval.py)용. 최종 seg 모델의 물건 이름은 objlabel.py
 """
 import argparse, json, os
 import cv2, numpy as np
 
-NAMES = ['paper', 'vinyl', 'plastic']
 OBJS = ['ball', 'carton', 'chocopie', 'snack', 'bag', 'bottle']
 OBJ_CLS = {'ball': 0, 'carton': 0, 'chocopie': 1, 'snack': 1, 'bag': 1, 'bottle': 2}
 
 
 def guess(crop, cls):
     hsv = cv2.cvtColor(crop, cv2.COLOR_BGR2HSV)
-    h, s, v = [x.astype(np.float32) for x in cv2.split(hsv)]
+    h, s, _ = [x.astype(np.float32) for x in cv2.split(hsv)]
     sat = s > 90
     if cls == 2: return 'bottle'
     if cls == 0:

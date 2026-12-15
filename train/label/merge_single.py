@@ -51,6 +51,8 @@ def main():
         link(os.path.join(a.images, f'{fid:06d}.jpg'), f"{a.out}/{sp}/images/{r['name']}.jpg")
         open(f"{a.out}/{sp}/labels/{r['name']}.txt", 'w').write(''.join(' '.join(l) + '\n' for l in L))
         for k in range(len(L)):
+            # cls 열은 'vinyl' 고정 (기록된 세 번 TV·OR·TV 는 모두 비닐). 데이터셋 라벨은 obj 열로 다시 정하므로
+            # (build_obj_dataset.py) 영향은 objsheet_all.py 표시뿐. 비닐이 아닌 --obj 를 쓰면 이 열이 틀림
             O.append(dict(id=nid, split=sp, name=r['name'], idx=k, cls='vinyl', auto=a.obj, review=1, fixed=0, obj=a.obj)); nid += 1
         cnt[sp] = cnt.get(sp, 0) + 1; cnt[sp + '_obj'] = cnt.get(sp + '_obj', 0) + len(L)
     with open(a.objects_out, 'w', newline='') as f:

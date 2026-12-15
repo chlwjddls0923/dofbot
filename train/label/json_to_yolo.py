@@ -8,6 +8,8 @@ objlabel.py(물건 이름 붙이기)와 merge_yolo.py(기존 데이터셋에 합
 - 파일 이름 <접두어>__<영상>_f<프레임>.json 에서 영상 번호를 읽음 (예: v1212__004_f0030 → 004)
 - 사진은 하드링크 (Ultralytics 가 심볼릭 링크를 따라가 엉뚱한 labels 를 읽는 문제를 피함)
 - 종류 번호: paper 0, vinyl 1, plastic 2 (3종 데이터셋과 같음)
+- checked 표시는 보지 않고 모든 json 을 넣는다 (manual_to_yolo.py 는 checked=False 를 뺌). prelabel_fix 의 보류(pending)
+  사진은 checked=False 라서, 있으면 경고만 낸다. 지금까지 쓴 fix json 은 pending 이 0개라 결과는 같음
 """
 import argparse, glob, json, os, shutil
 from collections import Counter
@@ -25,10 +27,13 @@ def main():
     for sp in ('train', 'val', 'test'):
         for d in ('images', 'labels'): os.makedirs(f'{a.out}/{sp}/{d}', exist_ok=True)
     cnt = Counter()
+    unchecked = []
     for j in sorted(glob.glob(f'{a.src}/*.json')):
         n = os.path.basename(j)[:-5]; vid = n.split('__')[1].split('_')[0]
         sp = 'val' if vid in vv else 'test' if vid in tv else 'train'
         J = json.load(open(j)); W, H = J.get('imageWidth', a.w), J.get('imageHeight', a.h)
+        if J.get('checked') is False:
+            unchecked.append(n)
         L = []
         for s in J['shapes']:
             p = s['points']
@@ -43,6 +48,8 @@ def main():
         open(f'{a.out}/{sp}/labels/{n}.txt', 'w').write(''.join(l + '\n' for l in L))
         cnt[sp] += 1
     print({k: v for k, v in sorted(cnt.items(), key=str)})
+    if unchecked:
+        print(f'⚠️  검수 안 된(checked=False) json {len(unchecked)}개도 넣었음: {unchecked[:5]}')
 
 
 if __name__ == '__main__':

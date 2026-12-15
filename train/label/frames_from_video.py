@@ -3,9 +3,10 @@
 손목 카메라 녹화 영상 → 학습용 프레임 (비슷한 장면은 빼기)
 
   python frames_from_video.py --videos video_1211/session_20261211_192519/videos --out video_1211/frames \
-      --prefix v1211 --step 6 --diff 9
+      --prefix v1211 --step 15 --diff 15
 
-- 영상마다 --step 프레임 간격으로 후보를 뽑는다 (30fps 에서 6 → 초당 5장)
+- 영상마다 --step 프레임 간격으로 후보를 뽑는다 (30fps 에서 15 → 초당 2장)
+- 기본값 15/15 는 데이터셋(v5b·v5c·v5d)에 실제로 쓴 값 (records/v5b_new_data_review.md: 6/9 는 1,466장, 15/15 는 645장)
 - 후보를 64x48 흑백으로 줄여, 마지막으로 남긴 프레임과의 평균 밝기 차가 --diff 이상일 때만 남긴다
   (팔이 멈춘 동안 같은 장면이 쌓이지 않게)
 - 흐린 프레임(라플라시안 분산 < --min-sharp)은 뺀다
@@ -31,8 +32,8 @@ def main():
     ap.add_argument('--videos', required=True, help='mp4 와 같은 이름의 프레임 csv 가 있는 폴더')
     ap.add_argument('--out', required=True)
     ap.add_argument('--prefix', required=True)
-    ap.add_argument('--step', type=int, default=6)
-    ap.add_argument('--diff', type=float, default=9.0)
+    ap.add_argument('--step', type=int, default=15)
+    ap.add_argument('--diff', type=float, default=15.0)
     ap.add_argument('--min-sharp', type=float, default=40.0)
     a = ap.parse_args()
     if os.path.exists(a.out):

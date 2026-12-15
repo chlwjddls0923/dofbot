@@ -6,6 +6,8 @@
       --ds dataset_seg_v5d --split val --prefix v1212b,s1212k [--perturb orig,warm,noise] [--conf 0.4]
 
 NCNN 은 로봇 코드(auto_grasp.py YoloDetector)와 같은 방법으로 연다: metadata.yaml 의 task, imgsz=(480, 640).
+NMS 는 ultralytics 기본(종류별)이다. 로봇은 12/13 오후부터 agnostic_nms=True(종류를 가리지 않고 겹친 상자 합침)라
+로봇이 보는 상자 수와는 조금 다를 수 있다. .pt 와 NCNN 을 같은 NMS 로 비교하므로 변환 확인에는 영향 없음.
 .pt 는 평가(act_eval.py)와 같이 imgsz=640.
 변형(--perturb)은 act_eval.py 와 같은 사진·같은 seed (이름 순서 번호).
 사진마다 상자를 짝짓는다 (같은 종류, IoU >= 0.9).

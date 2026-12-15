@@ -7,6 +7,8 @@
   doubt : 라벨이 있는데 어느 모델도 conf>=0.1 로 비슷한 자리를 못 찾음 → 잘못된 라벨 후보
   cls   : 같은 자리인데 모델이 conf>=0.5 로 다른 클래스라고 함 → 클래스 오류 후보
 결과: out/cands.json, out/sheet_XXX.jpg (노랑 굵은 박스 = 후보, 얇은 박스 = 지금 라벨)
+test 장면도 두 모델로 후보를 뽑는다 (folds.json 의 test, 두 모델 모두 test 로 학습하지 않음). 라벨 오류를 고치는 용도이고
+모델·설정 고르기에는 쓰지 않음. 다만 모델 예측으로 찾은 후보를 받아들이면 v4 test 점수가 모델 쪽으로 조금 치우칠 수 있음
 """
 import argparse, json, os
 import cv2, numpy as np

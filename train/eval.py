@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """
 학습한 모델 평가: 전체 val + 카메라별(상단 / 손목) val, 클래스별 점수
+※ 12/06 상단 카메라 계획 때 것 (train.sh 짝, 상자 점수만 봄). 최종 seg 모델 평가는 label/act_eval.py 와 yolo segment val
 
   python eval.py --model runs/dofbot3/weights/best.pt
   python eval.py --model runs/dofbot3/weights/best.pt --compare runs/y26/weights/best.pt

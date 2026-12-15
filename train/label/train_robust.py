@@ -5,7 +5,9 @@ yolo CLI 로는 albumentations 목록을 넘길 수 없어서 Python API 로 학
 
   python label/train_robust.py --name v5d_c4_robust --model runs/v5a_base/weights/best.pt \
       --data dataset_seg_v5d_cls4/data.yaml --project runs -- epochs=150 patience=50 imgsz=640 batch=16 ...
-  --aug rb2 : rb 에 과다 노출·빛 얼룩을 더하고 잡음·흔들림 폭을 넓힌 세트 (robust_augs2)
+  --aug rb2 : rb 에 과다 노출·빛 얼룩을 더하고 잡음·흔들림 폭을 넓힌 세트 (robust_augs2). 12/13 손으로 돌렸고 rb 와 동률이라
+              최종은 rb (exp_seg_robust.sh 에 주석으로 남김)
+  --no-robust : albumentations 변형 없이 (비교용으로 둔 옵션. 기록된 실행에는 쓰지 않음)
 
 왜: v5d_c4 의 조명·흐림 변형 시험(act_eval --perturb, 평가 환경 val)에서
   노란 조명 60%, 잡음 72%, 푸른 조명 86%, 흔들림 89%, 밝게 92% (원본 97.5%) — records/robust_v5d.md
@@ -64,6 +66,8 @@ class Glare(A.ImageOnlyTransform):
         return ('amp', 'sigma', 'spots')
 
 
+# rb2 는 rb 목록을 복사해 고친 것 (따로 적어 둔 이유: rb 로 학습한 최종 모델 설정을 그대로 남기려고).
+# 같은 항목 8개 가운데 하나를 고치면 다른 쪽도 같이 볼 것
 def robust_augs2():
     """rb2: rb 의 남은 약점 보강 (records/robust_v5d.md 4-4, 2차 변형 시험).
     rb 는 밝게 1.5배 93%, 1.8배 81%, 빛 얼룩 93% 였다 (나머지는 95~97%). 흰 책상이 255 로 날아가는 상황이다.

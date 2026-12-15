@@ -3,18 +3,18 @@
 
   python obj_eval.py --model best.pt --raw raw_v2 --tags tags_v2.json --split val [--conf 0.25] [--imgsz 640]
 출력: 물건별 찾음(종류 맞음) / 종류 틀림 / 못 찾음, 그리고 헛검출(라벨 없는 곳에 박스) 수
+12/07 v4 상자(detect) 모델 평가용 (exp_v4.sh). 물건 이름은 tag.py 의 v4 목록(tags_v4.json)
 """
 import argparse, json, os
 from collections import defaultdict
 import cv2
 from ultralytics import YOLO
 
-NAMES = ['paper', 'vinyl', 'plastic']
 ap = argparse.ArgumentParser()
 ap.add_argument('--model', required=True); ap.add_argument('--raw', required=True)
 ap.add_argument('--tags', required=True); ap.add_argument('--split', default='val')
 ap.add_argument('--conf', type=float, default=0.25); ap.add_argument('--imgsz', type=int, default=640)
-ap.add_argument('--show', default='', help='틀린 것 그림 저장 폴더')
+ap.add_argument('--show', default='', help='틀린 것 목록(bad.json) 저장 폴더')
 a = ap.parse_args()
 
 tags = [t for t in json.load(open(a.tags)) if t['split'] == a.split]
@@ -22,7 +22,6 @@ by_img = defaultdict(list)
 for t in tags: by_img[(t['scene'], t['file'])].append(t)
 # 라벨 없는 사진(빈 사진)도 헛검출 세려고 포함
 sp_scenes = sorted({t['scene'] for t in tags})
-split_json = None
 m = YOLO(a.model)
 
 
@@ -55,7 +54,7 @@ for s in sp_scenes:
                 ok = preds[best[1]][0] == t['cls']
                 res[t['obj']][0 if ok else 1] += 1
                 if is_big(t): big[t['obj']][0 if ok else 1] += 1
-                if not ok: bad.append((s, f, t, 'wrongcls:' + NAMES[preds[best[1]][0]]))
+                if not ok: bad.append((s, f, t, 'wrongcls:' + m.names[preds[best[1]][0]]))
             else:
                 res[t['obj']][2] += 1; bad.append((s, f, t, 'missed'))
                 if is_big(t): big[t['obj']][2] += 1

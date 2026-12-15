@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # train.sh — DofBot 물체 3클래스 YOLO 학습 (DGX)
+#   ※ 12/06 상단 카메라 계획 때 것. 최종 모델(seg)은 이 파일로 학습하지 않음 → label/exp_seg_robust.sh (train/README.md)
 #   EPOCHS=2 NAME=probe bash train.sh          # ① 2 epoch만: 메모리와 epoch당 시간 확인
 #   bash train.sh                              # ② 본 학습 → runs/dofbot3/weights/best.pt
 #   MODEL=yolo26n.pt NAME=y26 bash train.sh    # 다른 모델로 비교

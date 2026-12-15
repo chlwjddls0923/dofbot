@@ -10,6 +10,7 @@
   dark 0.5배 / dark2 0.3배 / bright 1.5배 / lowcon 대비 60%
   warm 노란 조명 / cool 푸른 조명 / blur 흐림 / motion 가로 흔들림 / noise 잡음 / jpeg 품질 35 / shadow 팔 그림자
 결과: out/stress.csv, 표 출력 (원본 대비 mAP50, mAP50-95, recall 하락). seg 모델이면 마스크 점수도
+--only 없이 돌리면 1차(PERTURB) 12종. --only 로는 2차(PERTURB2) 이름도 고를 수 있음 (예: --only orig,warm2,glare)
 """
 import argparse
 import csv
@@ -61,7 +62,7 @@ PERTURB = {
     'cool': lambda im, rng: gain(im, 1.2, 1.0, .8),
     'blur': lambda im, rng: cv2.GaussianBlur(im, (9, 9), 0),
     'motion': lambda im, rng: motion(im),
-    'noise': lambda im, rng: np.clip(im + rng.normal(0, 12, im.shape), 0, 255).astype(np.uint8),
+    'noise': lambda im, rng: noise(im, rng, 12),
     'jpeg': lambda im, rng: jpeg(im),
     'shadow': lambda im, rng: shadow(im, rng),
 }
@@ -147,7 +148,7 @@ PERTURB2 = {
     'motion2': lambda im, rng: motion(im, 21),
     'noise2': lambda im, rng: noise(im, rng, 25),
 }
-ALL = {**PERTURB, **PERTURB2}   # act_eval.py --perturb 가 쓰는 표. 이 파일의 main 은 1차(PERTURB)만 돌린다
+ALL = {**PERTURB, **PERTURB2}   # act_eval.py --perturb 가 쓰는 표. 이 파일의 main 은 --only 가 없으면 1차(PERTURB)만 돌린다
 
 
 def main():
@@ -156,7 +157,7 @@ def main():
     ap.add_argument('--data', required=True, help='YOLO data.yaml')
     ap.add_argument('--split', default='val')
     ap.add_argument('--out', required=True)
-    ap.add_argument('--only', help='쉼표로 일부만 (예: orig,dark,warm)')
+    ap.add_argument('--only', help='쉼표로 일부만 (예: orig,dark,warm). 2차 변형 이름도 됨 (예: orig,warm2,glare)')
     ap.add_argument('--conf', type=float, default=0.001, help='mAP 계산용 (ultralytics 기본)')
     a = ap.parse_args()
     from ultralytics import YOLO
@@ -165,7 +166,11 @@ def main():
     img_dir = os.path.join(root, d[a.split])
     lab_dir = img_dir.replace(os.sep + 'images', os.sep + 'labels')
     imgs = sorted(glob.glob(os.path.join(img_dir, '*.jpg')))
-    names = [n for n in PERTURB if not a.only or n in a.only.split(',')]
+    want = [n for n in (a.only or '').split(',') if n]
+    bad = [n for n in want if n not in ALL]
+    if a.only and (bad or not want):
+        raise SystemExit(f'모르는 변형 이름: {bad or a.only!r}. 고를 수 있는 것: {",".join(ALL)}')
+    names = [n for n in ALL if n in want] if want else list(PERTURB)     # 표 순서대로 (orig 가 있으면 맨 앞 = 기준)
     model = YOLO(a.model)
     seg = model.task == 'segment'
     work = os.path.join(a.out, 'imgs')
@@ -178,7 +183,7 @@ def main():
         shutil.copytree(lab_dir, dl)
         for i, p in enumerate(imgs):
             rng = np.random.default_rng(i)
-            cv2.imwrite(os.path.join(di, os.path.basename(p)), PERTURB[n](cv2.imread(p), rng))
+            cv2.imwrite(os.path.join(di, os.path.basename(p)), ALL[n](cv2.imread(p), rng))
         yml = os.path.join(work, n, 'data.yaml')
         with open(yml, 'w') as f:
             yaml.safe_dump({'path': os.path.abspath(os.path.join(work, n)), 'train': 'images', 'val': 'images',

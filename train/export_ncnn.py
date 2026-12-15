@@ -1,28 +1,55 @@
 #!/usr/bin/env python3
 """
-학습한 .pt → 파이5용 NCNN 모델 (입력 크기별)
+학습한 .pt → 파이5용 NCNN 모델 (손목 카메라 640x480)
 
-  python export_ncnn.py --model runs/dofbot3/weights/best.pt --out ncnn_dofbot3
-  python export_ncnn.py --model runs/dofbot3/weights/best.pt --out ncnn_dofbot3 --check-image dataset/val/images/<사진>.jpg
+  python export_ncnn.py --model runs/v5d_c4_rb/weights/best.pt --out ncnn_wrist_seg_v5d_c4_rb
+  python export_ncnn.py --model runs/v5d_c4_rb/weights/best.pt --out ncnn_wrist_seg_v5d_c4_rb --check-image <손목 사진>.jpg
 
-만드는 것 (NCNN 은 변환할 때 입력 크기가 고정됨):
-  736x960_ncnn_model    상단 카메라 1280x960 사진을 학습 크기(960)로 줄여서 검출  ← 기본
-  960x1280_ncnn_model   상단 카메라 원본 크기 (작은 물체가 안 잡힐 때, 약 2배 느림)
-  480x640_ncnn_model    손목 카메라 640x480 (대비책: 상단 카메라가 안 될 때)
+만드는 것: <out>/best.pt (원본 복사), <out>/480x640_ncnn_model/ (NCNN 은 변환할 때 입력 크기가 고정됨)
 폴더 이름이 _ncnn_model 로 끝나야 ultralytics 가 NCNN 으로 인식함 (터렛에서 겪은 문제).
-pnnx 가 DGX(aarch64)에 설치되지 않으면 x86 PC 에서 변환. 결과(.param/.bin)는 어느 장비에서나 같음.
+pnnx 가 DGX 에 설치되지 않으면 다른 PC 에서 변환. 결과(.param/.bin)는 어느 장비에서나 같음.
+--check-image 는 사진 한 장만 본다. 여러 장·변형 사진으로 확인하려면 label/ncnn_parity.py.
 
-파이에서 쓰기:
-  from ultralytics import YOLO
-  m = YOLO('ncnn_dofbot3/736x960_ncnn_model', task='detect')
-  r = m.predict(img_bgr, imgsz=(736, 960), conf=0.25)[0]   # r.boxes.xyxy, r.boxes.cls, r.boxes.conf
+파이에서 쓰기 (로봇 코드 auto_grasp.YoloDetector 와 같은 방법):
+  NCNN 폴더는 metadata.yaml 의 task 로 열어야 함. 폴더만 주면 파이의 ultralytics 8.3.253 은 detect 로 열어
+  seg 모델의 마스크 계수를 종류로 읽음 (종류 번호 17 등, label/records/pi_compat_v5d_c4_rb.md)
+  m = YOLO('ncnn_wrist_seg_v5d_c4_rb/480x640_ncnn_model', task='segment')
+  r = m.predict(img_bgr, imgsz=(480, 640), conf=0.4)[0]   # r.boxes.xyxy, r.boxes.cls, r.boxes.conf, r.masks.xy
 """
 import argparse
+import os
 import shutil
 import tempfile
 from pathlib import Path
 
-SIZES = {'736x960_ncnn_model': (736, 960), '960x1280_ncnn_model': (960, 1280), '480x640_ncnn_model': (480, 640)}
+# 상단 카메라용 736x960·960x1280 은 12/07 상단 카메라를 안 쓰기로 해서 뺌 (legacy 브랜치에 있음)
+SIZES = {'480x640_ncnn_model': (480, 640)}
+
+
+def ncnn_task(folder):
+    """NCNN 폴더의 metadata.yaml 에 적힌 task (segment / detect). 없으면 None (ultralytics 가 정함)."""
+    meta = os.path.join(folder, 'metadata.yaml')
+    if not os.path.exists(meta):
+        return None
+    import yaml
+    with open(meta) as f:
+        return (yaml.safe_load(f) or {}).get('task')
+
+
+def check(model, folder, sz, image):
+    """.pt 와 NCNN 의 결과 상자를 나란히 출력 (변환 확인)."""
+    from ultralytics import YOLO
+
+    def fmt(r):
+        return [[round(float(v), 1) for v in b] + [int(c), round(float(p), 3)]
+                for b, c, p in zip(r.boxes.xyxy.cpu().numpy(), r.boxes.cls.cpu().numpy(), r.boxes.conf.cpu().numpy())]
+    task = ncnn_task(folder)
+    pt = YOLO(model).predict(image, imgsz=sz, conf=0.25, device='cpu', verbose=False)[0]
+    nc = YOLO(str(folder), task=task).predict(image, imgsz=sz, conf=0.25, verbose=False)[0]
+    print(f'\n[{Path(folder).name}] task {task}  [x1, y1, x2, y2, 클래스, 신뢰도]  (종류가 같고 좌표가 몇 px 안쪽이면 정상)')
+    print('  pt  :', fmt(pt))
+    print('  ncnn:', fmt(nc))
+    return pt, nc
 
 
 def main():
@@ -49,16 +76,8 @@ def main():
         print('만듦:', out / name)
 
     if a.check_image:
-        def fmt(r):
-            return [[round(float(v), 1) for v in b] + [int(c), round(float(p), 3)]
-                    for b, c, p in zip(r.boxes.xyxy.cpu().numpy(), r.boxes.cls.cpu().numpy(), r.boxes.conf.cpu().numpy())]
         for name in a.sizes:
-            sz = SIZES[name]
-            pt = YOLO(a.model).predict(a.check_image, imgsz=sz, conf=0.25, device='cpu', verbose=False)[0]
-            nc = YOLO(str(out / name), task='detect').predict(a.check_image, imgsz=sz, conf=0.25, verbose=False)[0]
-            print(f'\n[{name}]  [x1, y1, x2, y2, 클래스, 신뢰도]  (좌표가 1px 안쪽으로 같으면 정상)')
-            print('  pt  :', fmt(pt))
-            print('  ncnn:', fmt(nc))
+            check(a.model, out / name, SIZES[name], a.check_image)
 
 
 if __name__ == '__main__':

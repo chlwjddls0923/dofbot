@@ -20,17 +20,19 @@ echo "설정: V=$V DS=$DS EPOCHS=$EPOCHS"
     [ -f "$RUNS/$n/weights/best.pt" ] && MC="$MC --model $n:cls4:$RUNS/$n/weights/best.pt"
   done
   python label/act_eval.py --objects $OBJS --ds "$DS3" --split val --conf 0.4 --prefix "$ENVPFX" \
-    --perturb orig,warm,noise $MC --out "$LOGS/act_curve_stress.csv" | sed -n '/테스크 1 기준/,$p' > "$LOGS/act_curve_stress.out" 2>&1
+    --perturb orig,warm,noise $MC --out "$LOGS/act_curve_stress.csv" 2> "$LOGS/act_curve_stress.err" \
+    | sed -n '/테스크 1 기준/,$p' > "$LOGS/act_curve_stress.out"
   python label/act_eval.py --objects $OBJS --ds "$DS3" --split val --conf 0.25 --prefix "$ENVPFX" \
     --perturb orig,warm,noise,cool,motion,bright --model $B:cls4:$RUNS/$B/weights/best.pt --out "$LOGS/act_c4_conf25_stress.csv" \
-    | sed -n '/테스크 1 기준/,$p' > "$LOGS/act_c4_conf25_stress.out" 2>&1
+    2> "$LOGS/act_c4_conf25_stress.err" | sed -n '/테스크 1 기준/,$p' > "$LOGS/act_c4_conf25_stress.out"
 ) &
 
-run() {   # 이름 시작가중치
-  local name=$1 start=$2
+run() {   # 이름 시작가중치 [train_robust.py 옵션]
+  local name=$1 start=$2 extra=${3:-}
   [ -f "$RUNS/$name/weights/best.pt" ] && { echo "건너뜀: $name"; return; }
   echo "=== $name  $(date)"
-  python label/train_robust.py --name $name --model "$start" --data "$DS/data.yaml" --project "$RUNS" \
+  # hsv_v: BASE 의 0.4 를 뒤에 준 0.6 으로 덮어씀 (train_robust.py 는 같은 key 면 뒤 값을 씀)
+  python label/train_robust.py --name $name --model "$start" --data "$DS/data.yaml" --project "$RUNS" $extra \
        epochs=$EPOCHS patience=$PATIENCE seed=0 $BASE hsv_v=0.6 > "$LOGS/$name.log" 2>&1
   grep -a -E "^ +all " "$LOGS/$name.log" | tail -1
 }
@@ -40,6 +42,8 @@ run ${B}_rb  "$START"
     --perturb orig,dark,dark2,bright,lowcon,warm,cool,blur,motion,noise,jpeg,shadow --model ${B}_rb:cls4:$RUNS/${B}_rb/weights/best.pt \
     --out "$LOGS/act_stress_rb_env.csv" > "$LOGS/act_stress_rb_env.out" 2>&1 ) &
 run ${B}_rbs "$ROOT/yolo11s-seg.pt"
+# 12/13 05:55 추가 후보 rb2 (과다 노출·빛 얼룩 보강, records/robust_v5d.md 4-7·4-8). 그때는 손으로 돌렸고 rb 와 동률이라 rb 를 씀
+# run ${B}_rb2 "$START" "--aug rb2"
 wait
 
 M=""
