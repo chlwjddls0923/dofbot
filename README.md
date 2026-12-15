@@ -13,7 +13,7 @@ PY=~/choi/.venv-yolo11/bin/python
 mkdir -p models && cp -r train/ncnn_wrist_seg_v5d_c4_rb models/    # 최종 모델 (models/ 는 git 밖이라 복사)
 $PY run_wrist_task.py            # Task 1: 학습한 물건 전부 옮기기
 $PY run_wrist_task.py --task2    # Task 2: 처음 보는 물건, 종류는 Claude API (키: ~/choi/.anthropic.env, 권한 600, git 밖)
-python3 tools/stop_robot.py      # 멈추기 (그리퍼 벌림 → 4 cm 올림 → 기본 자세)
+tools/stop_robot.py              # 멈추기 (맥에서는 ssh dofbot /home/pi/choi/dofbot_task2/tools/stop_robot.py)
 ```
 
 | 폴더 | 내용 |
