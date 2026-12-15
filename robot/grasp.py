@@ -1,34 +1,26 @@
 #!/usr/bin/env python3
 """
-닿을 때까지 내려가서 잡기
+닿을 때까지 내려가서 잡기 (run_wrist_task.py 가 불러 씀)
 
-  python3 grasp.py BASE R WRIST            # 예: python3 grasp.py 123 15 58
-  python3 grasp.py 123 15 58 --no-grip     # 닿는 곳까지만 내려가고 잡지 않음 (시험용)
-  python3 grasp.py 63 13 90 --from-top     # 높이를 모르는 물체: 8cm부터 닿는지 확인하며 내려감 (수직 고정 안 함)
-  python3 grasp.py 63 13 90 --safe         # 8cm부터 닿는지 확인하며 내려가다가, 수직 고정 높이부터는 수직으로
-  python3 grasp.py 121 12.5 121 --open 120 # 덜 벌리고 내려감 (옆에 다른 물체가 있을 때)
+  res = grasp(arm, base, r, wrist, close, open_angle=..., gap_cm=...)   # dict: contact_z, grip_z, grip_real, a4, lifted ...
+  res = grasp_side(arm, base, r_axis, neck_h)                           # 세운 병: 뒤에서 목을 옆으로 잡음
 
 순서: 물체 위 (r, 8cm)로 이동 → 그리퍼 열기
-     → 그리퍼를 책상에 수직(±8도)으로 고정할 수 있는 높이로 이동 (두 손가락이 같은 높이로 닿게)
-     → 방향을 유지한 채 0.5cm씩 내려가며 실제 각도로 막힘 확인 → 닫기 → 들어올리기
+     → PROBE_START_Z 까지 한 번에 내려간 뒤 0.5cm씩 내려가며 실제 각도로 막힘 확인
+       (그리퍼를 책상에 수직(±8도)으로 고정할 수 있는 높이부터는 방향 고정: 두 손가락이 같은 높이로 닿게)
+     → 닫기 → 들어올리기
   수직으로 잡을 수 있는 거리는 약 10~16cm.
   그 밖(약 7~10cm, 16~24cm)은 손가락이 좌우로 닫힐 때(손목 90 근처)만 기울여서 잡음:
     기울기는 로봇 앞뒤로만 생기므로, 손가락이 좌우로 닫히면 두 손가락이 같은 높이로 닿음
     (손가락이 앞뒤로 닫히면 한 손가락만 먼저 닿아 물체를 밀어냄 = 11/27 USB 실패 원인)
-  python3 grasp.py 60 20 90 --safe         # 20cm: 손목 90이라 기울여서 잡음
-  python3 grasp.py 60 20 135               # 손목 135: 두 손가락 높이 차가 커서 멈추고 알려줌 (--allow-tilt 로 무시)
-
-다른 코드에서 불러 쓰기 (auto_grasp.py):
-  from grasp import grasp, release
-  res = grasp(arm, base, r, wrist, close=120, safe=True)   # dict: contact_z, grip_z, grip_real, a4 ...
+  두 손가락 높이 차가 허용(TILT_DZ_MAX, 둥근 병은 ROLL_DZ_MAX)을 넘으면 Unreachable.
 """
-import argparse
 import json
 import math
 import os
 import time
 
-from arm_ik import descent_plan, fk, ik, ik_fixed, lowest_reach, vertical_angle
+from arm_ik import descent_plan, fk, ik, ik_fixed
 from capture_sweep import Arm
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -54,7 +46,6 @@ ROLL_DZ_MAX = 3.0     # 옆으로 누운 병(둥근 단면)을 기울여 잡을 
                       # 병은 둥글어서 기운 채로 잡아도 됨: 낮은 손가락은 로봇 쪽 아래, 높은 손가락은 먼 쪽 위를 눌러 지름을 가로질러 쥠.
                       # 다만 기울면 두 손가락의 앞뒤 간격이 줄어 (6cm x cos 기울기) 30도를 넘으면 지름 4.5cm 병이 안 들어감.
                       # (12/12 4.0 일 때 실패한 2번은 높이 차보다 거리 계산이 4cm 멀었던 탓 → 지금은 로봇 쪽 가장자리 기준으로 계산)
-APPROACH_ABOVE = 1.5  # 물체 높이를 알면 윗면보다 이만큼 위까지는 한 번에 내려감 (그 아래만 0.5cm씩 확인)
 HOLD_EXTRA = 15       # 12/13 25 → 15: 음료팩(141→166)·컵(121→146)을 쥘 때 판에 닿을 때와 같은 소리 (사용자). 차이 20도 넘게 밀면 서보가 갈림
                       # 물체에 걸려 멈춘 각도보다 이만큼만 더 닫는 명령으로 쥐고 있음 (클수록 세게 쥠, 서보 소리·발열도 커짐)
                       # 12/12 사용자: "닫힐 때 드르르 소리". 닫기 170 명령인데 물체에 걸려 84 에서 멈추면 서보가 86도를 더 가려고
@@ -73,10 +64,9 @@ GRIP_FOLLOW_S = 2.0   # 걸린 뒤 눌리는 물체를 따라 닫는 최대 시�
 GRIP_CATCH_DEG = 5    # 그리퍼가 명령의 이만큼 안까지 따라오면 명령을 (지금 각도 + hold) 로 다시 올림
 
 # 12/13 책상 높이 실측 (tools/probe_table.py → table_floor.json): 모델 높이로 책상이 거리마다 -2.3 ~ -3.5 (코드는 -4 로 가정)
-#   → MIN_Z(-5) 까지 내려가면 책상을 1~2.5cm 밀어붙임. 표가 있으면 '책상 - FLOOR_MARGIN' 보다 낮게는 명령하지 않음
+#   → MIN_Z(-5) 까지 내려가면 책상을 1~2.5cm 밀어붙임. 표가 있으면 '책상 + GRIP_CLEAR (+ 닫을 때 손끝 내려옴)' 보다 낮게는 명령하지 않음
+#   (12/13 오전까지는 '책상 - 0.2': 판을 누르면 로봇 몸통이 들리거나 관절 서보가 판을 밀며 드르륵 → 판 높이를 실측했으니 누르지 않음)
 TABLE_FLOOR_FILE = os.path.join(HERE, 'table_floor.json')
-FLOOR_MARGIN = 0.2    # (12/13 오후부터 안 씀: 바닥 한계는 책상 + GRIP_CLEAR) 책상보다 이만큼 아래까지만 명령 (12/13 0.5 → 0.2: 판을 누르면 로봇 몸통이 들리거나(고정이 떨어짐)
-                      #   붙어 있으면 관절 서보가 판을 밀며 드르륵. 판 높이를 실측했으니 눌러서 닿음을 확인할 필요 없음)
 FINGER_DROP = [(10, 0.0), (50, 1.0), (130, 3.1), (150, 3.1), (165, 3.5), (170, 3.6)]
 # 12/13 사용자 자 실측 (results/board_manual_20261213.json): 그리퍼를 닫으면 손끝이 호를 그리며 내려옴.
 #   활짝(10) 기준 내려온 양 cm. 50 → 1.0, 130 → 3.1, 150 → 3.0, 165 → 3.5 (150 은 130 이상으로 맞춤, 170 은 늘린 값)
@@ -276,55 +266,35 @@ def plan_descent(r, wrist=90, gap_cm=GAP_CM, dz_max=None):
     return descent_plan(r, DESCEND_TOPS, MIN_Z, wrist, gap_cm, dz_max=dz_max or TILT_DZ_MAX)
 
 
-def plan_vertical(r):
-    """수직 고정으로 내려갈 수 있으면 (그리퍼 방향, 시작 높이), 아니면 (None, None)."""
-    for t in DESCEND_TOPS:
-        a4 = vertical_angle(r, t, MIN_Z)
-        if a4 is not None:
-            return a4, t
-    return None, None
-
-
-def grasp(arm, b, r, w, close=GRIP_CLOSE, grip=True, allow_tilt=False, from_top=False, safe=False,
-          open_angle=GRIP_OPEN, gap_cm=GAP_CM, known_top=None, log=print, recheck=None, dz_max=None, grip_up=0.0, settle_hold=None,
-          contact_close=None, clear=None, level=False, relax=None):
+def grasp(arm, b, r, w, close=GRIP_CLOSE, open_angle=GRIP_OPEN, gap_cm=GAP_CM, log=print, dz_max=None, grip_up=0.0,
+          settle_hold=None, contact_close=None, level=False, relax=None):
     """물체 위로 가서 닿을 때까지 내려간 뒤 잡고 들어올림.
 
-    from_top: 8cm부터 닿는지 확인하며 내려가고, 그리퍼는 높이마다 수직에 가장 가까운 각도 (11/30 과자 상자)
-    safe:     8cm부터 닿는지 확인하며 내려가다가, 수직 고정이 되는 높이부터는 수직으로 (높이 모르는 물체 + 납작한 물체 둘 다)
-    둘 다 아니면: 수직 고정 시작 높이까지 한 번에 내려간 뒤 확인 (11/27 방식)
+    물체 위에서 PROBE_START_Z 까지 한 번에 내려간 뒤 0.5cm씩 닿는지 확인하며 내려가고,
+    수직 고정이 되는 높이(plan_descent 의 top)부터는 그리퍼 방향을 고정함 (높이 모르는 물체 + 납작한 물체 둘 다).
     open_angle: 내려갈 때 그리퍼 각도 (작을수록 넓게 벌어짐, 10이 최대). 옆에 물체가 있으면 덜 벌림
     gap_cm: open_angle일 때 손가락 간격. 기울여 잡을 때 두 손가락 높이 차 계산에 씀
-    known_top: 물체 윗면 높이(모델 기준 cm)를 알면 그 1.5cm 위까지 한 번에 내려감 (0.5cm씩 확인하는 단계를 줄여 약 8초 단축)
-    recheck: 닿은 높이(모델 기준 cm)를 받아, 잡을 자리를 바꿔야 하면 새 계획(dict: base, r, wrist, close, open, gap_cm)을,
-             아니면 None 을 돌려주는 함수. 새 계획이 오면 닫지 않고 그 자리로 옮겨 다시 내려감 (한 번만)
-             (12/12: 높이를 모르고 계산한 거리가 틀려 병의 먼 끝을 잡음 → 닿은 높이로 다시 계산)
+    dz_max: 두 손가락 높이 차 허용 (없으면 TILT_DZ_MAX)
+    grip_up: 이만큼 높여 잡음 (누운 컵)
+    contact_close: 물체 폭에 닿을 것으로 보는 그리퍼 각도 (닫을 높이 계산에 씀)
+    level: 닫는 동안 손끝 높이 유지 (종이·비닐). settle_hold·relax: close_grip 참고
     """
-    floor = MIN_Z
-    if from_top:
-        a4, top, mode = None, None, 'from_top'
-    else:
-        p = plan_descent(r, w, gap_cm, dz_max)
-        if p['mode'] is None and not allow_tilt:
-            raise Unreachable(f'거리 {r}cm 손목 {w}: {p["why"]}. 물체를 옮기거나 --allow-tilt')
-        a4, top, mode = p['a4'], p['top'], p['mode'] or 'forced_tilt'
-        if p['floor'] is not None:
-            floor = p['floor']
-        else:                                   # forced_tilt: 팔이 닿는 가장 낮은 곳까지만 (중간에 Unreachable 로 멈추지 않게)
-            floor = lowest_reach(r, DESCEND_TOPS[0], MIN_Z)[0]
-            if floor is None:
-                raise Unreachable(f'거리 {r}cm: 팔이 닿지 않음')
-        if mode in ('tilt', 'tilt_var'):
-            log(f'수직이 안 되는 거리 → 손가락이 좌우로 닫히는 방향으로 기울여 잡음 '
-                f'(최대 {p["tilt"]}도, 두 손가락 높이 차 {p["dz"]}cm)')
-        if floor > MIN_Z:
-            log(f'이 거리에서는 모델 높이 {floor}cm까지만 내려갈 수 있음')
+    p = plan_descent(r, w, gap_cm, dz_max)
+    if p['mode'] is None:
+        raise Unreachable(f'거리 {r}cm 손목 {w}: {p["why"]}')
+    a4, top, mode = p['a4'], p['top'], p['mode']
+    floor = p['floor']                          # mode 가 있으면 floor 도 있음 (arm_ik.descent_plan)
+    if mode in ('tilt', 'tilt_var'):
+        log(f'수직이 안 되는 거리 → 손가락이 좌우로 닫히는 방향으로 기울여 잡음 '
+            f'(최대 {p["tilt"]}도, 두 손가락 높이 차 {p["dz"]}cm)')
+    if floor > MIN_Z:
+        log(f'이 거리에서는 모델 높이 {floor}cm까지만 내려갈 수 있음')
     tf = table_floor(r)
     tdz, grip_min = 0, None
     if tf is not None:
         # 기울여 잡을 때 손목이 90이 아니면 낮은 손가락이 그리퍼 중심보다 dz/2 아래 → 그만큼 위에서 멈춤
-        tdz = (p['dz'] or 0) / 2 if not from_top and mode in ('tilt', 'forced_tilt') and p.get('dz') else 0
-        clr = GRIP_CLEAR if clear is None else clear       # clear: 닿는 순간 손끝과 판 사이 (음수면 판을 그만큼 누름)
+        tdz = p['dz'] / 2 if mode == 'tilt' and p.get('dz') else 0
+        clr = GRIP_CLEAR                                   # 닿는 순간 손끝과 판 사이
         drop = finger_drop(close) - finger_drop(open_angle)   # 벌린 각도 → 닫기 명령까지 손끝이 내려오는 양
         # contact_close: 물체 폭에 닿을 것으로 보는 그리퍼 각도. 손끝은 처음 닫힐 때 대부분 내려오고(10→101 에서 2.3cm, 간격은 6.0→5.5)
         #   그 뒤엔 옆으로 좁아짐 → 닫기 명령(170) 기준이면 폭 있는 물체에 닿는 순간 손끝이 판 위 1~2cm 에 떠서 윗부분만 집거나 위로 지나감
@@ -353,28 +323,19 @@ def grasp(arm, b, r, w, close=GRIP_CLOSE, grip=True, allow_tilt=False, from_top=
     log(f'물체 위 {hz}cm로 이동' + ('' if hz == HOVER_Z else f' (가까워서 {HOVER_Z}cm까지 못 올라감)'))
     move(arm, b, r, hz, w, open_angle, 1000)
     z = hz
-    probe = from_top or safe or a4 is None      # 위에서부터 닿는지 확인하며 내려가는 구간이 있는지
-    if from_top:
-        log(f'{hz}cm부터 닿는지 확인하며 내려감 (그리퍼 방향은 수직에 가장 가깝게)')
-    elif a4 is None:
-        log('높이마다 수직에 가장 가까운 각도로 내려감' if mode == 'tilt_var' else '경고: 그리퍼가 기울어진 채 내려감')
-    elif not safe:
-        log(f'그리퍼 방향 {a4}도로 고정, 높이 {top}cm에서 내려가기 시작')
-        move(arm, b, r, top, w, open_angle, 1000, a4)
-        z = top
+    if a4 is None:                              # tilt_var
+        log('높이마다 수직에 가장 가까운 각도로 내려감')
     else:
         log(f'{hz}cm부터 닿는지 확인하며 내려가다가 {top}cm부터 그리퍼 {a4}도로 고정')
 
-    contact, hits, fixed = None, 0, (a4 is not None and not probe)
+    contact, hits, fixed = None, 0, False
     base_dz = None                              # 첫 단계의 떠있음 값 (양수면 각도 읽기 치우침으로 보고 뺌)
-    if probe:
-        start = known_top + APPROACH_ABOVE if known_top is not None else PROBE_START_Z
-        z0 = max(floor, min(z, round(start * 2) / 2))
-        if z0 < z:
-            fixed = a4 is not None and z0 <= top
-            move(arm, b, r, z0, w, open_angle, 700, a4 if fixed else None)
-            log(f'{z0}cm까지 한 번에 내려감' + (' (물체 높이를 앎)' if known_top is not None else ''))
-            z = z0
+    z0 = max(floor, min(z, round(PROBE_START_Z * 2) / 2))
+    if z0 < z:
+        fixed = a4 is not None and z0 <= top
+        move(arm, b, r, z0, w, open_angle, 700, a4 if fixed else None)
+        log(f'{z0}cm까지 한 번에 내려감')
+        z = z0
     while z > floor + 1e-6:
         prev, z = z, round(max(z - STEP_Z, floor), 2)   # 마지막 단계는 바닥 한계에 딱 맞춤 (0.5 간격이 넘지 않게)
         if not fixed and a4 is not None and z <= top:
@@ -391,15 +352,6 @@ def grasp(arm, b, r, w, close=GRIP_CLOSE, grip=True, allow_tilt=False, from_top=
             contact = prev                      # 처음 막힌 높이 (한 단계 위)
             break
     grip_a4 = a4 if fixed else None
-    if recheck is not None and contact is not None:
-        alt = recheck(contact)
-        if alt is not None:
-            log(f'닿은 높이 {contact:.1f}cm 로 잡을 자리를 다시 계산: 거리 {r} → {alt["r"]}cm, 1번 {b} → {alt["base"]}')
-            res = grasp(arm, alt['base'], alt['r'], alt['wrist'], alt['close'], grip=grip, safe=True,
-                        open_angle=alt['open'], gap_cm=alt['gap_cm'], known_top=contact, log=log,
-                        dz_max=alt.get('dz_max'), level=level, relax=relax)
-            res['first_contact'] = {'base': b, 'r': r, 'wrist': w, 'contact_z': contact}
-            return res
     if contact is None:
         # 최저 높이까지 왔으면 책상에 닿은 것으로 보고 그 자리에서 잡음
         log(f'최저 높이 {floor}cm 도달 → 그 자리에서 잡음')
@@ -408,7 +360,7 @@ def grasp(arm, b, r, w, close=GRIP_CLOSE, grip=True, allow_tilt=False, from_top=
         log(f'닿음: 모델 높이 {contact:.1f}cm')
         grip_z = contact + BACKOFF_Z            # 닿은 높이보다 조금 위
     if grip_min is not None and grip_z < grip_min:
-        log(f'잡는 높이 {grip_z:.2f} → {grip_min}cm (책상 {tf:.2f} + {GRIP_CLEAR}: 손가락이 판에 끌리지 않게)')
+        log(f'잡는 높이 {grip_z:.2f} → {grip_min}cm (책상 {tf:.2f} + 여유 {clr} + 손끝 내려옴: 손가락이 판에 끌리지 않게)')
         grip_z = grip_min
     if grip_a4 is not None and grip_z > top:
         grip_a4 = None                          # 방향 고정은 top 아래에서만 풀림 → 그 위에서 닿았으면 고정하지 않고 잡음
@@ -419,9 +371,6 @@ def grasp(arm, b, r, w, close=GRIP_CLOSE, grip=True, allow_tilt=False, from_top=
 
     res = {'base': b, 'r': r, 'wrist': w, 'mode': mode, 'open': open_angle, 'close': close, 'contact_z': contact, 'grip_z': grip_z,
            'a4': grip_a4, 'grip_real': None, 'lifted': None, 'lift_real': None}
-    if not grip:
-        log('잡지 않고 멈춤 (--no-grip)')
-        return res
     # 닫는 동안 그리퍼를 계속 읽어 물체에 걸리면 바로 명령을 낮춤 (close_grip). 눌리는 물체(비닐·종이)는
     # 낮춘 명령 안에서 조금 더 닫히므로 멈출 때까지 본 뒤 들어올림 (12/12 과자 봉지: 덜 쥔 채로 들어올리다 놓침)
     lvl = None
@@ -455,16 +404,9 @@ def grasp(arm, b, r, w, close=GRIP_CLOSE, grip=True, allow_tilt=False, from_top=
     res['lifted'] = cmd
     res['lift_real'] = real[5]              # 들어올린 뒤 그리퍼 실제 각도 (잡힘 판정: 빈손이면 닫기 명령값 근처까지 닫힘)
     log(f'들어올림: real={real}')
-    os.makedirs(os.path.join(HERE, 'results'), exist_ok=True)
-    with open(os.path.join(HERE, 'results', 'step_state.json'), 'w') as f:
-        json.dump(cmd, f)
-    with open(os.path.join(HERE, 'results', 'grasp_log.jsonl'), 'a') as f:
-        f.write(json.dumps({'time': time.time(), 'base': b, 'r': r, 'wrist': w,
-                            'contact_z': contact, 'grip_z': grip_z}) + '\n')
     return res
 
 
-STAND_BACK_CM = 3.5      # 목 높이에서 이만큼 뒤(로봇 쪽)에서 앞으로 밀고 들어감
 STAND_TIP_PAST = 0.5     # 다 닫힌 손끝이 병 축보다 이만큼 앞
 STAND_TIP_BELOW = 0.5    # 다 닫힌 손끝이 목 가운데보다 이만큼 아래 (손가락 안쪽 면이 목을 감쌈)
 STAND_CONTACT_G = 154    # 목 지름 2.3cm 에 닿는 그리퍼 각도 (GRIP_GAP 표: 157 → 2.0cm)
@@ -485,7 +427,7 @@ def side_reachable(r_axis, neck_h):
 
 def grasp_side(arm, b, r_axis, neck_h, close=165, log=print, settle_hold=None):
     """12/13 사용자: 세운 병은 조금 뒤에서 목을 옆으로 잡아야 함 (위에서 내려가면 그리퍼에 걸려 넘어짐).
-    그리퍼를 앞으로 기울인 채(손끝이 앞 아래) 목 높이에서 병 뒤 STAND_BACK_CM 부터 앞으로 밀고 들어가 좌우로 닫음.
+    그리퍼를 앞으로 기울인 채(손끝이 앞 아래) 목 높이에서 병 뒤 1.5~3.0cm 부터 앞으로 밀고 들어가 좌우로 닫음.
     닫힐 때 손끝은 그리퍼 방향으로 finger_drop 만큼 나아가므로 벌린 손끝은 그만큼 뒤·위에 둠."""
     drop = finger_drop(STAND_CONTACT_G)
     found = None
@@ -524,45 +466,3 @@ def grasp_side(arm, b, r_axis, neck_h, close=165, log=print, settle_hold=None):
             'settle': bool(settle_hold is not None and stalled is not None),
             'contact_z': None, 'grip_z': z_o, 'a4': a4, 'grip_real': g0, 'close_cmd': cmd[5], 'grip_stall': stalled,
             'grip_trace': hist, 'lifted': lcmd, 'lift_real': real[5]}
-
-
-def release(arm, res, log=print):
-    """grasp()로 잡은 물체를 잡았던 자리에 내려놓고 8cm로 올라옴."""
-    b, r, w = res['base'], res['r'], res['wrist']
-    z = res['grip_z'] + 1.0                     # 잡은 높이보다 조금 위에서 놓음
-    log(f'내려놓기: 높이 {z:.1f}cm')
-    move(arm, b, r, hover_z(r), w, res['close'], 1500)
-    move(arm, b, r, z, w, res['close'], 1500, res['a4'])
-    opening = res.get('open', GRIP_OPEN)       # 잡을 때 벌렸던 만큼만 벌림 (옆 물체 보호)
-    move(arm, b, r, z, w, opening, 800, res['a4'])
-    move(arm, b, r, hover_z(r), w, opening, 1200)
-
-
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument('base', type=int)
-    ap.add_argument('r', type=float, help='로봇 중심에서 물체 중심까지 거리 (cm)')
-    ap.add_argument('wrist', type=int, help='5번 손목 각도')
-    ap.add_argument('--no-grip', action='store_true')
-    ap.add_argument('--allow-tilt', action='store_true', help='수직이 안 되는 거리에서도 기울여서 시도')
-    ap.add_argument('--from-top', action='store_true', help='높이를 모르는 물체: 8cm부터 닿는지 확인하며 내려감 (수직 고정 안 함)')
-    ap.add_argument('--safe', action='store_true', help='8cm부터 닿는지 확인하며 내려가다가 수직 고정 높이부터 수직으로')
-    ap.add_argument('--close', type=int, default=GRIP_CLOSE, help='그리퍼 닫는 각도 (작은 물체는 160 이상)')
-    ap.add_argument('--open', type=int, default=GRIP_OPEN, help='내려갈 때 그리퍼 각도 (10=최대로 벌림, 클수록 덜 벌림)')
-    args = ap.parse_args()
-
-    if not (args.from_top or args.allow_tilt):
-        p = plan_descent(args.r, args.wrist)
-        if p['mode'] is None:
-            raise SystemExit(f'거리 {args.r}cm 손목 {args.wrist}: {p["why"]}. 물체를 옮기거나 --allow-tilt')
-        print(f"내려가는 방법: {p['mode']} (기울기 {p['tilt']}도, 손가락 높이 차 {p['dz']}cm, 최저 {p['floor']}cm)")
-    arm = Arm()
-    try:
-        grasp(arm, args.base, args.r, args.wrist, args.close, grip=not args.no_grip,
-              allow_tilt=args.allow_tilt, from_top=args.from_top, safe=args.safe, open_angle=args.open)
-    except Unreachable as e:
-        raise SystemExit(str(e))
-
-
-if __name__ == '__main__':
-    main()
