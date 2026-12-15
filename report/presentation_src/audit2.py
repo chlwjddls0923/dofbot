@@ -1,4 +1,5 @@
-"""프롬프트 B 검사 2: python-pptx 와 XML 로 형식 집계."""
+"""프롬프트 B 검사 2: python-pptx 와 XML 로 형식 집계.
+  pip install python-pptx 뒤 python audit2.py 발표자료.pptx   (결과 예: audit_v2.txt)"""
 import re, sys, zipfile, collections
 from pptx import Presentation
 from pptx.util import Emu
@@ -25,7 +26,9 @@ out.append('lang: ' + ', '.join(f'{k}={v}' for k, v in langs.items()) + ' / ea c
 th = z.read('ppt/theme/theme1.xml').decode('utf-8')
 for tag in ('majorFont', 'minorFont'):
     blk = re.search(r'<a:%s>.*?</a:%s>' % (tag, tag), th, re.S).group(0)
-    out.append(f'테마 {tag}: latin={re.search(r"<a:latin typeface=\"([^\"]*)\"", blk).group(1)!r}, ea={re.search(r"<a:ea typeface=\"([^\"]*)\"", blk).group(1)!r}, cs={re.search(r"<a:cs typeface=\"([^\"]*)\"", blk).group(1)!r}')
+    # f-string 식 안에 역슬래시를 넣으면 Python 3.11 이하(파이 3.11.2)에서 문법 오류 → 먼저 꺼내 둠
+    la, ea, cs = (re.search(r'<a:%s typeface="([^"]*)"' % t, blk).group(1) for t in ('latin', 'ea', 'cs'))
+    out.append(f'테마 {tag}: latin={la!r}, ea={ea!r}, cs={cs!r}')
 
 small, small_list = 0, []
 ph_left, curly, outside = [], [], []

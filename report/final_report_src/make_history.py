@@ -1,4 +1,7 @@
-import json
+"""보고서 b.6 학습 이력 표의 데이터(train_history.json)를 만든다. 내용은 기록 파일을 손으로 정리한 것이고 출처 칸에 근거를 적음.
+  python make_history.py [출력.json] [--check]
+  출력 기본값: 이 폴더의 train_history.json (build_full.js 가 읽는 파일). --check: 80자 넘는 칸·90자 넘는 메모를 찍음."""
+import json, os, sys
 R = []
 def r(date, item, data, result, decision, source):
     R.append(dict(date=date, item=item, data=data, result=result, decision=decision, source=source))
@@ -252,13 +255,15 @@ notes = [
  "파일 간 차이: results_exp_obj는 'run_wrist_task.py가 이미 other를 안 잡음', pi_compat은 파이 작업본이 other 때문에 시작 즉시 멈춤",
 ]
 out = dict(rows=R, notes=notes)
-p = "/private/tmp/claude-501/s/750809471502/scratchpad/train_history.json"
+args = [a for a in sys.argv[1:] if a != "--check"]
+p = args[0] if args else os.path.join(os.path.dirname(os.path.abspath(__file__)), "train_history.json")
 with open(p, "w", encoding="utf-8") as f:
     json.dump(out, f, ensure_ascii=False, indent=1)
-print(len(R), len(notes))
-for i, row in enumerate(R, 1):
-    for k, v in row.items():
-        if k in ("source",): continue
-        if len(v) > 80: print(i, k, len(v), v)
-for n in notes:
-    if len(n) > 90: print("NOTE", len(n), n)
+print(p, len(R), len(notes))
+if "--check" in sys.argv:  # 표 칸이 너무 길지 않은지 (작성할 때 쓰던 검사)
+    for i, row in enumerate(R, 1):
+        for k, v in row.items():
+            if k in ("source",): continue
+            if len(v) > 80: print(i, k, len(v), v)
+    for n in notes:
+        if len(n) > 90: print("NOTE", len(n), n)

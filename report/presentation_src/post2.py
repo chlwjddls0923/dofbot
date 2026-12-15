@@ -1,4 +1,5 @@
-"""deck2.js 출력 후처리: 언어·문자 집합·테마 글꼴·차트 글꼴, 그래프 항목 형식, 도식 그룹 묶기."""
+"""deck2.js 출력 후처리: 언어·문자 집합·테마 글꼴·차트 글꼴, 그래프 항목 형식, 도식 그룹 묶기.
+  pip install lxml 뒤 python post2.py final_presentation_v2.raw.pptx 출력.pptx   (저장소에 올린 판: report/final_presentation_v2.pptx)"""
 import re, sys, zipfile
 from lxml import etree
 
@@ -6,7 +7,7 @@ SRC, DST = sys.argv[1], sys.argv[2]
 FONT = '맑은 고딕'
 NS = {'p': 'http://schemas.openxmlformats.org/presentationml/2006/main', 'a': 'http://schemas.openxmlformats.org/drawingml/2006/main'}
 P, A = '{%s}' % NS['p'], '{%s}' % NS['a']
-EA = f'<a:ea typeface="{FONT}" charset="-127"/>'.replace('-127', '129')
+EA = f'<a:ea typeface="{FONT}" charset="129"/>'   # 129 = 한글(HANGUL_CHARSET)
 
 
 def fix_text_xml(x):

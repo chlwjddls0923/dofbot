@@ -1,5 +1,10 @@
 // 피지컬 AI Final Report — 팀원 공유판(분량 제한 없음). 양식은 final_report.docx 와 같음(제목부 한 단, 본문 두 단, a~f).
-//   node build_full.js  →  final_report_full.docx   (데이터: full_data.json, 그림: fig/)
+//   node build_full.js  →  final_report_full.docx   (데이터: full_data.json, train_history.json ← make_history.py, 그림: fig/)
+//   결과는 이 폴더에 생김. 저장소에 올린 판은 report/final_report_full.docx 이므로 확인 뒤 옮김.
+//   표 번호는 labels.json 에 적어 두고 다음 실행 때 씀(두 번 빌드). 'LABELS CHANGED' 가 나오면 한 번 더 실행.
+//   full_data.json 은 손으로 옮긴 사본이고 만드는 스크립트는 없음: fails 는 ../evidence/failures.csv 와 같고,
+//   runs 는 ../evidence/runs.csv 에 12/14 공식 시험 4행이 들어가기 전 판, cond33(변형 33가지)·cand(최종 후보 비교)는 여기에만 있음.
+//   runs 를 CSV 에서 바로 읽으면 실행 기록 표가 바뀌므로 그대로 둠.
 const fs = require('fs');
 const path = require('path');
 const {
@@ -40,7 +45,6 @@ function rich(text, opt = {}) {
 const P = (t) => new Paragraph({ alignment: AlignmentType.BOTH, indent: { firstLine: 190 }, spacing: { after: 0, line: LINE }, children: rich(t) });
 const H1 = (t) => new Paragraph({ heading: HeadingLevel.HEADING_1, children: [new TextRun({ text: t, font: FONT, size: 22, bold: true })] });
 const H2 = (t) => new Paragraph({ heading: HeadingLevel.HEADING_2, children: [new TextRun({ text: t, font: FONT, size: BODY })] });
-const H3 = (t) => new Paragraph({ spacing: { before: 80, after: 10, line: LINE }, keepNext: true, children: rich(t, { bold: true }) });
 const BUL = (items) => items.map((t) => new Paragraph({ numbering: { reference: 'bul', level: 0 }, alignment: AlignmentType.LEFT, spacing: { after: 0, line: LINE }, children: rich(t) }));
 const GAPP = () => new Paragraph({ spacing: { after: 0, line: 80 }, children: [new TextRun({ text: '', size: 6 })] });
 const line = { style: BorderStyle.SINGLE, size: 4, color: '000000' };

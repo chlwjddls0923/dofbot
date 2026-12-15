@@ -1,13 +1,16 @@
 // 피지컬 AI Final 발표 자료 v2 (프롬프트 B 규격). 20쪽, 16:9, 맑은 고딕.
-//   NODE_PATH=./node_modules node deck2.js  → final_presentation_v2.raw.pptx (후처리: post2.py)
+//   npm install pptxgenjs 뒤 NODE_PATH=<그 node_modules> node deck2.js  → final_presentation_v2.raw.pptx (후처리: post2.py)
+//   (12/15 pptxgenjs 4.0.1 로 다시 만들어 봄). 데이터: ../evidence/ 의 결과 표·실패 요약, 그림: img/
+//   테마 색 넣기(apply_theme.js)는 Claude pptx 스킬의 스크립트라 저장소 밖에 있음. 다른 곳에 있으면 APPLY_THEME=경로, 없으면 테마 색 없이 만들고 알림.
 const fs = require('fs');
 const path = require('path');
 const pptxgen = require('pptxgenjs');
-const SKILL = '/Users/choejeong-in/.claude/skills/synced/48884e38-fa78-4181-8080-92619a9aa0e0_0bea688c-1ab9-470c-a760-036d2957002d/pptx/scripts/apply_theme.js';
-const { applyTheme } = require(SKILL);
+const SKILL = path.resolve(process.env.APPLY_THEME || '/Users/choejeong-in/.claude/skills/synced/48884e38-fa78-4181-8080-92619a9aa0e0_0bea688c-1ab9-470c-a760-036d2957002d/pptx/scripts/apply_theme.js');  // 상대경로는 지금 폴더(cwd) 기준으로 바꿈 (require 는 이 파일 폴더 기준이라)
+const applyTheme = fs.existsSync(SKILL) ? require(SKILL).applyTheme
+  : async () => console.warn('apply_theme.js 없음 → 테마 색을 넣지 않음 (APPLY_THEME 로 경로 지정):', SKILL);
 const IMG = (f) => path.join(__dirname, 'img', f);
 const OUT = path.join(__dirname, 'final_presentation_v2.raw.pptx');
-const RES = '/Users/choejeong-in/Desktop/무제 폴더/피지컬AI/dofbot/report/evidence/raw/v5d_c4_rb_results.csv';
+const RES = path.join(__dirname, '..', 'evidence', 'raw', 'v5d_c4_rb_results.csv');
 
 const F = '맑은 고딕';
 const K = { ink: '1D2329', sub: '4A5560', mute: '6B7A86', line: 'C9D2D8', tint: 'EEF2F4', white: 'FFFFFF', dark: '26343C', light: 'B9C4CC', paper: '2F6DB5', vinyl: '2E9E5B', plastic: 'D9483B', amber: 'D48A00' };
@@ -457,7 +460,7 @@ pres.addSection({ title: '실험' });
 
 // ═══ 17. 실패 분석 I ═══
 pres.addSection({ title: '분석' });
-const FS = JSON.parse(fs.readFileSync('/Users/choejeong-in/Desktop/무제 폴더/피지컬AI/dofbot/report/evidence/failures_summary.json', 'utf8'));
+const FS = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'evidence', 'failures_summary.json'), 'utf8'));
 {
   const tot = FS.total, nonllm = FS.by_stage.filter((r) => r[0] !== 'LLM 분류').reduce((a, r) => a + r[1], 0);
   const s = slide('FULL', `실패 분석 I: 인식·잡기·제어 ${nonllm}건, 대부분 거리·높이 계산`,

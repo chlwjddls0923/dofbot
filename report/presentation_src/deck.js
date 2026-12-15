@@ -1,9 +1,13 @@
 // 피지컬 AI Final 발표 자료 (20장, 16:9). 글꼴은 PowerPoint 기본 글꼴 '맑은 고딕' 하나만 씀.
-//   npm install pptxgenjs && node deck.js
+//   v1 생성기(보관): 카메라 1대·IK·비용 절감 강조판. 지금 판은 deck2.js + post2.py (v2). 이 파일은 v1 을 다시 만들 때만 씀.
+//   npm install pptxgenjs 뒤 NODE_PATH=<그 node_modules> node deck.js  → 이 폴더의 final_presentation.pptx (저장소에 올린 판: report/final_presentation.pptx)
+//   테마 색 넣기(apply_theme.js)는 Claude pptx 스킬의 스크립트라 저장소 밖에 있음. 다른 곳에 있으면 APPLY_THEME=경로, 없으면 테마 색 없이 만들고 알림.
+const fs = require('fs');
 const path = require('path');
 const pptxgen = require('pptxgenjs');
-const SKILL = '/Users/choejeong-in/.claude/skills/synced/48884e38-fa78-4181-8080-92619a9aa0e0_0bea688c-1ab9-470c-a760-036d2957002d/pptx/scripts/apply_theme.js';
-const { applyTheme } = require(SKILL);
+const SKILL = path.resolve(process.env.APPLY_THEME || '/Users/choejeong-in/.claude/skills/synced/48884e38-fa78-4181-8080-92619a9aa0e0_0bea688c-1ab9-470c-a760-036d2957002d/pptx/scripts/apply_theme.js');  // 상대경로는 지금 폴더(cwd) 기준으로 바꿈 (require 는 이 파일 폴더 기준이라)
+const applyTheme = fs.existsSync(SKILL) ? require(SKILL).applyTheme
+  : async () => console.warn('apply_theme.js 없음 → 테마 색을 넣지 않음 (APPLY_THEME 로 경로 지정):', SKILL);
 const IMG = (f) => path.join(__dirname, 'img', f);
 const OUT = path.join(__dirname, 'final_presentation.pptx');
 
@@ -613,7 +617,6 @@ pres.addSection({ title: '결론' });
   await pres.writeFile({ fileName: OUT });
   await applyTheme(OUT, THEME);
   const JSZip = require(require.resolve('jszip', { paths: [require.resolve('pptxgenjs')] }));
-  const fs = require('fs');
   const zip = await JSZip.loadAsync(fs.readFileSync(OUT));
   let fixed = 0;
   for (const name of Object.keys(zip.files).filter((n) => /^ppt\/charts\/chart\d+\.xml$/.test(n))) {

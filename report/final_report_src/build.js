@@ -1,5 +1,7 @@
 // 피지컬 AI Final Report: 예시(Final_Report_Team5_KOR.pdf)와 같은 구조·두 단 편집의 .docx 를 만든다.
-//   npm install docx && node build.js        (그림은 fig/, 실패 전체 표는 ../failures.json 또는 ./failures.json)
+//   npm install docx && node build.js        (그림은 fig/, 실패 전체 표는 ./failures.json)
+//   결과는 이 폴더의 final_report.docx. 저장소에 올린 제출본은 report/final_report.docx 이므로 확인 뒤 옮김.
+//   본문 수치는 제출본(10쪽) 그대로 둠. 카메라 판 위 27.7 cm, 15.3-28.2 cm, 4.7 cm 는 build_full.js 에서 26.5 cm, 15.3~28.7 cm, 5.0 cm 로 다시 계산함.
 const fs = require('fs');
 const path = require('path');
 const {
@@ -202,7 +204,8 @@ add(TABLE(4, '개발 기록', [640, 500, COL - 1140], ['날짜', '커밋', '내�
   ['12-05', '15', '팔 제어와 촬영 스크립트, 카메라 확인, 기본 잡기 동작'],
 ], [0, 1]));
 {
-  const fp = [path.join(__dirname, 'failures.json'), path.join(__dirname, '..', 'failures.json')].find((p) => fs.existsSync(p));
+  const fp = path.join(__dirname, 'failures.json');
+  if (!fs.existsSync(fp)) throw new Error('실패 전체 표 데이터가 없음: ' + fp);
   const fails = JSON.parse(fs.readFileSync(fp, 'utf8'));
   const rows = [];
   let area = null;
