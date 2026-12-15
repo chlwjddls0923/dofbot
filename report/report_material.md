@@ -906,3 +906,11 @@
 - 확인한 사실 오류: 116초 실행은 "학습한 물건 6개"가 아니라 종이 2·비닐 3·컵 1 구성에 요구르트병을 색종이 위에 미리 둔 연습(run 163945). p.8의 8,489 / 10,093 은 val(평가 환경 변형) 합계이고 p.14 의 82.0% / 96.6% 는 test 기준이라 서로 다른 세트
 - p.16 실패 표: 7행(F60)은 미해결, 8행(F50)은 비교 실험, 3행(F61)은 부분 해결 → "8건 해결" 문장은 과장
 - 라벨 예시 합친 사진 `presentation_src/img/label_combo_paper.jpg`, `label_combo_bottle.jpg` (노랑 = labelImg 상자, 파랑 = SAM 윤곽), ab24bb4
+
+### 6-33. 저장소 정리: main 하나로 (12/15)
+- 최종 코드 = feat/task2(3c31931, 파이 dofbot_task2). main 을 여기로 옮기고 feat/wrist-seg-manual(보고서·학습·모델)을 병합(3aa1188)
+  - 충돌 2개(auto_grasp.py, run_wrist_task.py)는 12/12 옛 수정이라 feat/task2 쪽으로 해결 → 병합 뒤 코드 파일은 feat/task2 와 같음(report/·train/ 만 추가)
+- feat/pi-field-1212(near_grab.py 데드존 시험)는 -s ours 로 기록만 보존(d3515f5)
+- README 첫머리에 최종 실행 방법·폴더 구성, .gitignore 에 .DS_Store·data/·zip
+- 로컬·원격 모든 브랜치 끝이 main 에 포함됨을 확인한 뒤 로컬 feat/* 4개 삭제. 키 검사: 전체 기록에서 sk-ant- 0건
+- 한계: 파이가 꺼져 있어 파이 dofbot_task2 폴더가 3c31931 과 같은지 다시 확인하지 못함
