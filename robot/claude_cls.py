@@ -104,6 +104,9 @@ class ClaudeClassifier:
         except a.APIConnectionError as e:      # 시간 초과 포함
             info['err'] = f'연결 실패: {type(e).__name__}'
             label = None
+        except Exception as e:                 # 그 밖의 오류(응답 형식 등)도 실행을 멈추지 않고 YOLO 종류로 대신하게
+            info['err'] = f'{type(e).__name__}: {e}'[:120]
+            label = None
         info['sec'] = round(time.perf_counter() - t, 2)
         return label, info, shot
 
