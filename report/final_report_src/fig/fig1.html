@@ -1,0 +1,35 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+html,body{margin:0;background:#fff}
+svg{display:block;font-family:"Apple SD Gothic Neo","Noto Sans KR",sans-serif}
+.b{fill:#fff;stroke:#191919;stroke-width:1.2}
+.t{font-size:13px;font-weight:700;fill:#191919;text-anchor:middle}
+.s{font-size:9.5px;fill:#444;text-anchor:middle}
+.a{stroke:#191919;stroke-width:1.3;fill:none;marker-end:url(#m)}
+.n{font-size:9.5px;fill:#444}
+</style></head><body>
+<svg width="520" height="264" viewBox="0 0 520 264" xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="m" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#191919"/></marker></defs>
+<!-- 외부 API -->
+<rect x="250" y="2" width="148" height="34" rx="4" fill="#fff" stroke="#191919" stroke-width="1.2" stroke-dasharray="4 3"/>
+<text class="t" x="324" y="17" style="font-size:11.5px">Claude API (외부)</text><text class="s" x="324" y="30">Task 2: 확신도 0.93 미만일 때</text>
+<!-- 실행 위치 띠 -->
+<rect x="2" y="50" width="516" height="212" rx="6" fill="#f4f4f4" stroke="#bdbdbd" stroke-width="1"/>
+<text x="12" y="65" class="n" style="font-weight:700">Raspberry Pi 5 (CPU): 검출, 계획, 역기구학, 서보 제어</text>
+<!-- 1행 -->
+<g><rect class="b" x="8" y="78" width="112" height="56" rx="4"/><text class="t" x="64" y="101">1 둘러보기</text><text class="s" x="64" y="118">ㄹ 모양 14칸, YOLO</text></g>
+<g><rect class="b" x="138" y="78" width="112" height="56" rx="4"/><text class="t" x="194" y="101">2 가운데 맞추기</text><text class="s" x="194" y="118">1번 관절 회전</text></g>
+<g><rect class="b" x="268" y="78" width="112" height="56" rx="4"/><text class="t" x="324" y="101">3 분류</text><text class="s" x="324" y="118">YOLO의 종류</text></g>
+<g><rect class="b" x="398" y="78" width="112" height="56" rx="4"/><text class="t" x="454" y="101">4 잡기 계획</text><text class="s" x="454" y="118">윤곽 → 판 위 좌표</text></g>
+<path class="a" d="M120,106 L136,106"/><path class="a" d="M250,106 L266,106"/><path class="a" d="M380,106 L396,106"/>
+<!-- Claude 왕복 -->
+<path class="a" d="M308,78 L308,38" style="stroke-dasharray:4 3"/><path class="a" d="M340,36 L340,76" style="stroke-dasharray:4 3"/>
+<text class="n" x="302" y="60" text-anchor="end">사진 + 상자</text><text class="n" x="346" y="60">종류</text>
+<!-- 2행 (오른쪽에서 왼쪽) -->
+<g><rect class="b" x="398" y="184" width="112" height="56" rx="4"/><text class="t" x="454" y="207">5 잡기</text><text class="s" x="454" y="224">닿음 감지, 걸림 감지</text></g>
+<g><rect class="b" x="268" y="184" width="112" height="56" rx="4"/><text class="t" x="324" y="207">6 확인</text><text class="s" x="324" y="224">그리퍼 각도, 사진 비교</text></g>
+<g><rect class="b" x="138" y="184" width="112" height="56" rx="4"/><text class="t" x="194" y="207">7 놓기</text><text class="s" x="194" y="224">종류별 색종이</text></g>
+<path class="a" d="M454,134 L454,182"/><path class="a" d="M398,212 L382,212"/><path class="a" d="M268,212 L252,212"/>
+<path class="a" d="M138,212 L64,212 L64,136"/>
+<text class="n" x="70" y="172">다음 물체,</text><text class="n" x="70" y="185">빈손이면 다시</text>
+<text class="n" x="12" y="255">한 바퀴를 돌아도 물체가 없으면 기본 자세로 돌아가 종료</text>
+</svg></body></html>

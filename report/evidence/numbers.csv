@@ -1,0 +1,81 @@
+﻿id,값,단위,의미,출처,상태,쓰일 쪽
+N1,23,cm,배치 영역: DofBot 앞 가운데 기준 반지름,report/evidence/raw/notice_DofBot_분리수거_Task_text.txt:34,공지,2
+N2,6,분(예상),Timeout(공지: 구현 상태 점검 후 변경 가능),report/evidence/raw/notice_DofBot_분리수거_Task_text.txt:58,공지,"2, 14"
+N3,k/N,-,정확도 정의: 줍고 해당 색종이로 옮겨 그리퍼를 놓으면 성공,report/evidence/raw/notice_DofBot_분리수거_Task_text.txt:53,공지,"2, 14, 15"
+N4,3791,장,학습 데이터 사진 수(v5d),report/report_material.md:55,결과파일확인,6
+N5,2919/499/373,장,train/val/test 사진 수,report/evidence/raw/v5d_c4_rb_args_excerpt.txt:35,결과파일확인,6
+N6,6000,개,라벨된 물체 수(4종류 합),report/evidence/raw/v5d_c4_rb_args_excerpt.txt:38,결과파일확인,6
+N7,1728/1807/1411/1054,개,paper/vinyl/plastic/other 물체 수,report/evidence/raw/v5d_c4_rb_args_excerpt.txt:38,결과파일확인,6
+N8,200,장,손으로 다듬은 다각형(첫 모델),report/report_material.md:50,결과파일확인,"6, 7"
+N9,0.972,-,2단계(m200_ft) val 33장 mask mAP50-95,report/report_material.md:42,결과파일확인,7
+N10,199+839,장,3단계: 수작업 199 + 검수한 예비 라벨 839,report/report_material.md:43,결과파일확인,7
+N11,640/16/150/50,-,imgsz/batch/epochs/patience,report/evidence/raw/v5d_c4_rb_args_excerpt.txt:3,결과파일확인,7
+N12,"AdamW lr 0.00125, momentum 0.9, wd 0.0005",-,optimizer(auto가 고름),report/evidence/raw/v5d_c4_rb_args_excerpt.txt:32,결과파일확인,7
+N13,"warmup 3, lrf 0.01, cos_lr false, close_mosaic 10, amp, seed 0",-,학습 일정·기타,report/evidence/raw/v5d_c4_rb_args_excerpt.txt:22,결과파일확인,7
+N14,"box 7.5, cls 0.5, dfl 1.5",-,손실 가중치,report/evidence/raw/v5d_c4_rb_args_excerpt.txt:25,결과파일확인,7
+N15,freeze null,-,층 고정 없음(전체 가중치 학습),report/evidence/raw/v5d_c4_rb_args_excerpt.txt:15,결과파일확인,7
+N16,"hsv_h 0.015, hsv_s 0.5, hsv_v 0.6, degrees 10, translate 0.1, scale 0.3, fliplr 0.5, mosaic 1.0",-,기본 증강,report/report_material.md:58,결과파일확인,7
+N17,4500~15000,K,"추가 증강 색온도 범위(+밝기·대비, 감마, 잡음, 흐림, JPEG, 그림자)",report/report_material.md:59,결과파일확인,7
+N18,99 / 149,epoch,선택한 가중치 epoch / 실제 학습한 epoch 수,report/evidence/raw/v5d_c4_rb_results.csv:12,결과파일확인,"7, 8"
+N19,77.5,분,학습 시간(149 epoch 누적 4648.9초),report/evidence/raw/v5d_c4_rb_results.csv:150,결과파일확인,7
+N20,0.943/0.944,-,val 499장 mAP50-95 box/mask (99 epoch),report/evidence/raw/v5d_c4_rb_results.csv:100,결과파일확인,8
+N21,0.929/0.930,-,test 373장 mAP50-95 box/mask,train/label/records/robust_v5d.md:421,결과파일확인,8
+N22,474/493 (96.1%),개,test 물체 단위 정답(옮길 칸 기준),train/label/records/robust_v5d.md:413,결과파일확인,8
+N23,96.6% / 82.0%,%,"33조건 합계 정답률: 증강(rb) / 증강 없음(c4), 평가 환경 test 235장 307개",train/label/records/robust_v5d.md:434,결과파일확인(표에서 계산),"3, 8"
+N24,97.4% / 90.6%,%,학습 증강과 같은 종류 12조건(원본 포함),train/label/records/robust_v5d.md:434,결과파일확인(표에서 계산),8
+N25,96.2% / 77.1%,%,학습 증강에 없는 변화 21조건,train/label/records/robust_v5d.md:434,결과파일확인(표에서 계산),8
+N26,87.3% / 28.7%,%,"가장 어려운 조건(rb: 밝게 1.8배 bright2 268/307, c4: warm2 88/307)",train/label/records/robust_v5d.md:473,결과파일확인(표에서 계산),8
+N27,45/52 (86.5%),개,물건별 test 정답 중 가장 낮은 흰 컵,train/label/records/robust_v5d.md:423,결과파일확인,8
+N28,0.11 / 0.8,초/장,파이 추론 NCNN / PyTorch(.pt),report/report_material.md:78,결과파일확인,"7, 16"
+N29,58,개,DGX와 파이 추론 상자 일치 수,report/report_material.md:78,결과파일확인,7
+N30,11.5,MB,"NCNN 모델 파일(model.ncnn.bin 11,476,788 B)",report/report_material.md:814,결과파일확인,16
+N31,419,MB,"최대 상주 메모리(저장 사진 40장, 카메라·서보 제외)",report/report_material.md:815,결과파일확인,"3, 16"
+N32,145 / 138,ms,검출+윤곽 후처리 1장 평균/중앙값(40장),report/report_material.md:817,결과파일확인,16
+N33,14,ms,잡기 계획 1회 중앙값,report/report_material.md:818,결과파일확인,16
+N34,2.7,초,모델 적재 + 첫 추론,report/report_material.md:816,결과파일확인,16
+N35,"4,050",MB,파이 5 메모리,report/report_material.md:813,결과파일확인,"2, 16"
+N36,26.5,cm,관찰 자세 카메라의 판 위 높이(코드 cam_pose + table_floor.json 으로 계산. 코드 상수 CAM_H_ABOVE는 27.7),feat/task2:box_plan.py:28,코드확인(계산),9
+N37,41,°,관찰 자세 광축이 수직에서 기운 각,feat/task2:box_plan.py:26,코드확인(계산),"5, 9"
+N38,15.3~28.7,cm,관찰 자세에서 보이는 거리 범위(화면 아래~위),feat/task2:box_plan.py:26,코드확인(계산),9
+N39,1604,px,맞춘 초점거리,feat/task2:box_plan.py:26,코드확인,9
+N40,41~51,px/cm,"손목 카메라 해상도(물체 거리 15~28 cm, 카메라까지 31.5~39.4 cm)",feat/task2:box_plan.py:26,코드확인(계산),5
+N41,23,px/cm,상단 카메라(1280×960)에서 물체 해상도,train/README.md:70,결과파일확인,5
+N42,0.02,cm,카메라 모델과 거리 표의 차이(코드 주석),feat/task2:box_plan.py:15,코드확인(주석),9
+N43,7,곳,"거리 보정 표시(15~27 cm, 손끝 아래)",report/report_material.md:410,결과파일확인,9
+N44,5.0,cm,"높이 오차 예: D 20 cm, h 5.3 cm, H 26.5 cm → Δ=D·h/(H−h)",N36 값으로 계산,계산,9
+N45,"H0 10.75, L2=L3 8.285, L4 17.375",cm,평면 3링크 치수,feat/task2:arm_ik.py:18,코드확인,9
+N46,90~230,°,IK에서 훑는 그리퍼 방향 φ,feat/task2:arm_ik.py:36,코드확인,9
+N47,17,px/°,1번 관절 1° ≈ 화면 17 px(11/27 스캔),feat/task2:auto_grasp.py:62,코드확인,"9, 10"
+N48,6.0 / 5.5 / 2.0,cm,"그리퍼 간격: 10° 6.0, 101° 5.5, 157° 2.0",feat/task2:auto_grasp.py:157,코드확인,"10, 11"
+N49,3.6 / 2.3,cm,닫히며 손끝이 내려오는 양: 최대 / 간격 6.0→5.5 구간,report/report_material.md:559,결과파일확인,11
+N50,0.04 / 0.12 / 6,초/초/°,걸림 감지: 읽기 간격 / 판정 시간 / 움직임 기준,feat/task2:grasp.py:69,코드확인,11
+N51,5.2,cm,세운 병으로 보는 바닥 폭 상한,feat/task2:auto_grasp.py:131,코드확인,10
+N52,10,°,잡힘 확인 때 1번을 돌리는 각,feat/task2:auto_grasp.py:165,코드확인,11
+N53,25,°,비닐을 놓을 때 손목 흔드는 각,feat/task2:place.py:96,코드확인,11
+N54,0.93,-,"Task 2: YOLO 확신도 이상이면 YOLO 종류, 미만이면 Claude",feat/task2:run_wrist_task.py:72,코드확인,"12, 13"
+N55,0.25,-,Task 2 물체 검출 확신도 기준,feat/task2:run_wrist_task.py:74,코드확인,12
+N56,6,초,Claude 호출 시간 제한(SDK 재시도 1번),feat/task2:claude_cls.py:21,코드확인,12
+N57,claude-opus-5-5,-,사용 LLM 모델,feat/task2:claude_cls.py:19,코드확인,12
+N58,약 630,토큰,Claude 호출당 입력,report/report_material.md:97,결과파일확인,12
+N59,3.6,초,Claude 첫 호출(연결) 시간,report/report_material.md:94,결과파일확인,12
+N60,0.69 / 0.85 / 1.10,초,12장 비교 Haiku/Sonnet/Opus 응답 중앙값(12장 모두 정답),report/report_material.md:92,결과파일확인,13
+N61,3.63~5.52,초,Claude Code CLI 호출 중앙값,report/report_material.md:95,결과파일확인,"13, 18"
+N62,72/86,장,"YOLO만 정답(종류 판단 세트 86장, 처음 보는 물건 57)",report/report_material.md:724,결과파일확인,13
+N63,"83/86, 1.19초",장,Claude Opus 5.5 정답·1회 중앙값,report/report_material.md:723,결과파일확인,13
+N64,"83/86 1.11초, 77/86 0.98초",장,Claude Sonnet 5.5 / Haiku 5.5 (86장),report/report_material.md:840,결과파일확인,13
+N65,72 / 69 / 63 / 18,장,Qwen3-VL-4B / 4B 4비트 / 8B 4비트 / Qwen2.5-VL-3B (86장),report/report_material.md:725,결과파일확인,"13, 18"
+N66,9.0 / 4.4 / 7.0,GB,Qwen3-VL-4B / 4B 4비트 / 8B 4비트 GPU 메모리,report/report_material.md:725,결과파일확인,13
+N67,84 / 76,장,YOLO 0.93 이상 + Claude / + Qwen3-VL-4B (86장),report/report_material.md:730,결과파일확인,13
+N68,60% · 98.1% · 호출 34,-,기준 0.90: YOLO가 맡는 비율·그중 정답률·Claude 호출 수(86장),report/report_material.md:860,결과파일확인,13
+N69,49% · 97.6% · 호출 44,-,기준 0.93(현재 코드),report/report_material.md:860,결과파일확인,13
+N70,372,장,Claude 답을 붙여 모은 물체 사진(로컬 모델 학습용),report/report_material.md:859,"결과파일확인(파이, 재확인 불가)","13, 19"
+N71,"13/13, 0.82~2.27초(평균 1.5)",-,Task 2 연습(12/13 20:46) Claude 호출 정답·시간,report/report_material.md:788,결과파일확인(파이),"12, 15"
+N72,6/14,번,같은 실행에서 YOLO만이었으면 틀렸을 시도 수,report/report_material.md:788,결과파일확인(파이),"13, 18"
+N73,0.95,-,주황 라벨 병을 YOLO가 paper 0.95로 봄(묻지 않음),report/report_material.md:795,결과파일확인(파이),18
+N74,15.2 / 20.5,초,물체 1개 평균 시간: Task 1-2(17:39) / Task 2(20:46),report/report_material.md:824,결과파일확인(파이),16
+N75,13 → 9,초,둘러보기 한 바퀴(14칸) 개선 전후,report/report_material.md:510,결과파일확인(파이 로그),16
+N76,37 / 8 / 0.7~3.4,장/장/cm,세운 컵 규칙 저장 사진 검증: 사진 수 / 컵 빈손 사진 / 가까워진 거리,report/report_material.md:780,결과파일확인(파이 사진 재계산),10
+N77,16.2,초,12/14 00:29 실행에서 세운 요구르트병을 새 규칙으로 첫 시도에 옮긴 시간,report/report_material.md:867,결과파일확인(파이),"10, 15"
+N78,56,건,개발 중 기록한 실패(근거 대장 failures.csv 의 원래 표),report/final_report_src/failures.json:3,결과파일확인,17
+N79,34.74% / 약 76억,-,토스 SNAP: 목표 일치율 99.9%에서 처리 비율 / 운영 6일간 줄어든 입력 토큰,"토스테크 2026-10-27 글(웹, 참고문헌)",외부자료,13
+N80,"16 / 5,653",개/줄,로봇 코드 파이썬 파일 수 / 줄 수(feat/task2 최상위),git ls-tree feat/task2 (최상위 *.py),코드확인,4

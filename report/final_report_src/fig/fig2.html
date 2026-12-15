@@ -1,0 +1,33 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+html,body{margin:0;background:#fff}
+svg{display:block;font-family:"Apple SD Gothic Neo","Noto Sans KR",sans-serif}
+.n{font-size:11px;fill:#191919}.g{font-size:10px;fill:#444}
+</style></head><body>
+<svg width="520" height="252" viewBox="0 0 520 252" xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="m" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#191919"/></marker>
+<marker id="e" markerWidth="6" markerHeight="10" refX="3" refY="5" orient="auto"><path d="M3,0 L3,10" stroke="#191919" stroke-width="1.2"/></marker></defs>
+<!-- 판 -->
+<line x1="30" y1="200" x2="505" y2="200" stroke="#191919" stroke-width="2"/>
+<text class="g" x="84" y="194">우드락 판</text>
+<!-- 카메라 -->
+<circle cx="70" cy="34" r="5" fill="#191919"/><text class="n" x="82" y="30" style="font-weight:700">카메라</text>
+<line x1="70" y1="40" x2="70" y2="200" stroke="#888" stroke-width="1" stroke-dasharray="4 3"/>
+<text class="n" x="52" y="124" style="font-style:italic">H</text>
+<!-- 물체 -->
+<rect x="290" y="140" width="50" height="60" fill="#d9d9d9" stroke="#191919" stroke-width="1.2"/>
+<text class="n" x="315" y="174" text-anchor="middle">물체</text>
+<line x1="350" y1="140" x2="350" y2="200" stroke="#191919" stroke-width="1" marker-start="url(#e)" marker-end="url(#e)"/><text class="n" x="356" y="174" style="font-style:italic">h</text>
+<!-- 시선: 윗부분 먼 쪽 모서리 -->
+<line x1="70" y1="34" x2="487" y2="200" stroke="#191919" stroke-width="1.4"/>
+<circle cx="340" cy="140" r="3" fill="#191919"/><circle cx="487" cy="200" r="4" fill="#fff" stroke="#191919" stroke-width="1.6"/>
+<text class="g" x="372" y="128">윗부분의 시선</text>
+<!-- 시선: 로봇 쪽 가장자리 -->
+<line x1="70" y1="34" x2="290" y2="200" stroke="#191919" stroke-width="1.2" stroke-dasharray="5 3"/>
+<circle cx="290" cy="200" r="4" fill="#191919"/>
+<text class="g" x="238" y="174" text-anchor="end">로봇 쪽 가장자리의 시선</text>
+<!-- 치수 -->
+<line x1="70" y1="218" x2="340" y2="218" stroke="#191919" stroke-width="1" marker-start="url(#e)" marker-end="url(#e)"/><text class="n" x="205" y="233" text-anchor="middle" style="font-style:italic">D</text>
+<line x1="340" y1="218" x2="487" y2="218" stroke="#191919" stroke-width="1" marker-start="url(#e)" marker-end="url(#e)"/><text class="n" x="413" y="233" text-anchor="middle"><tspan style="font-style:italic">Δ = D·h / (H − h)</tspan></text>
+<text class="g" x="290" y="247" text-anchor="middle">판에 닿은 점: 거리가 정확</text>
+<text class="g" x="514" y="247" text-anchor="end">계산되는 위치</text>
+</svg></body></html>

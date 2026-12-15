@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>피지컬 AI Final Report</title>
+<style>
+body { font-family: 'Nanum Myeongjo', 'Batang', serif; font-size: 10pt; line-height: 1.2; }
+p { margin: 0 0 4pt 0; text-align: justify; }
+h1 { font-size: 15pt; text-align: center; margin: 4pt 0 4pt 0; }
+h2 { font-size: 11.5pt; margin: 9pt 0 3pt 0; }
+h3 { font-size: 10pt; margin: 6pt 0 2pt 0; }
+table { border-collapse: collapse; width: 100%; margin: 0 0 6pt 0; }
+td, th { border: 1px solid #000; padding: 2pt 4pt; font-size: 9pt; vertical-align: top; }
+th { background-color: #e6e6e6; text-align: center; }
+.cap { text-align: center; font-size: 9pt; margin: 4pt 0 1pt 0; }
+.eq { text-align: center; margin: 3pt 0 3pt 0; }
+.c { text-align: center; }
+.ref { font-size: 9pt; margin: 0 0 2pt 0; text-align: left; }
+.fill { background-color: #ffff00; }
+</style>
+</head>
+<body>
+
+<p style="font-size:9pt">피지컬 AI Final Report</p>
+<h1>손목 카메라 하나로 찾고 분류하고 옮기는 DOFBOT 분리수거 로봇의 구현</h1>
+<p class="c"><span class="fill">(TEAM 번호) 최정인, 팀원 이름</span></p>
+
+<h2>a. 프로젝트 개요</h2>
+<h3>a.1 과제 정의</h3>
+<p>본 프로젝트의 목표는 6축 로봇 팔 DOFBOT[11]이 작업판 위의 쓰레기를 스스로 찾아 종이, 비닐, 플라스틱으로 분류하고 종류별 수거 위치로 옮기는 것이다. 로봇은 Raspberry Pi 5[12]로 제어하며, 센서는 손목에 달린 USB 카메라 한 대이다. 물체는 겹치지 않게 무작위 위치와 방향으로 놓이고, 실행은 명령 한 줄로 시작한다. 과제 조건은 [Table 1]과 같다[13].</p>
+<p class="cap">[Table 1]<br>과제 조건</p>
+<table>
+<tr><th style="width:20%">항목</th><th>내용</th></tr>
+<tr><td>로봇</td><td>Yahboom DOFBOT 6축(서보 6개, 6번이 그리퍼), Raspberry Pi 5(4코어, 4 GB)</td></tr>
+<tr><td>센서</td><td>손목 카메라 1대(640×480). 힘·전류 센서는 없고 서보 각도만 읽을 수 있음</td></tr>
+<tr><td>작업장</td><td>우드락 판. 로봇 몸통에서 23 cm 떨어진 호 위에 5 cm 색종이 3장(파랑: 종이, 초록: 비닐, 빨강: 플라스틱)</td></tr>
+<tr><td>Task 1</td><td>학습한 물건. 1-1은 종류별 1개씩 3개를 3분 안에, 1-2는 종류별 2개씩 6개를 6분 안에 옮김</td></tr>
+<tr><td>Task 2</td><td>학습하지 않은 물건(다른 팀의 물건). 종류는 같은 세 가지이며 잡아서 넣기까지 수행</td></tr>
+<tr><td>실행</td><td>명령 한 줄. 실행 중 사람이 개입하지 않음</td></tr>
+</table>
+
+<h3>a.2 핵심 문제와 접근 전략</h3>
+<p>첫째 문제는 카메라가 하나이고 팔에 달려 있다는 점이다. 작업판 전체를 내려다보는 고정 카메라가 없으므로, 팔이 관찰 자세를 돌며 물체를 찾고, 찾은 물체를 화면 가운데에 맞춘 사진 한 장에서 거리, 방향, 폭을 계산하였다. 이를 위해 상자가 아닌 윤곽을 내는 인스턴스 분할 모델을 사용하고, 실측으로 맞춘 카메라 모델로 화소를 판 위 좌표로 바꾸었다.</p>
+<p>둘째 문제는 힘 센서의 부재이다. 물체나 판에 닿았는지는 명령한 높이와 실제 관절각으로 계산한 높이의 차로, 물체를 쥐었는지는 그리퍼 각도가 변하는 속도로 판단하였다.</p>
+<p>셋째 문제는 Task 2의 처음 보는 물건이다. 물체의 위치와 윤곽은 학습한 모델이 찾고, 종류는 LLM(Claude)이 판단하도록 역할을 나누었다.</p>
+<p>넷째 문제는 계산 자원이다. Raspberry Pi의 CPU만으로 동작하도록 가장 작은 YOLO11n-seg[1]를 NCNN[4]으로 변환하였다.</p>
+
+<h3>a.3 핵심 결과</h3>
+<p>핵심 결과는 네 가지이다. 첫째, 인식 모델은 검증 499장에서 mask mAP50-95 0.944이고, 조명과 잡음을 바꾼 33가지 변형에서 정답률 96.6%이다. 둘째, 학습한 물건 6개를 옮기는 연습(Task 1-2)에서 116초에 6개를 모두 첫 시도에 옮겼다(제한 6분). 셋째, 처음 보는 물건 8개로 한 연습(Task 2)에서 264초 동안 7개를 맞는 칸에 놓았고, 이때 Claude는 13번의 질문에 모두 맞게 답하였다. 넷째, Raspberry Pi에서 검출은 사진 한 장에 0.14초, 최대 상주 메모리는 419 MB이다. 세운 컵처럼 키가 큰 물체의 거리 계산과 로봇 몸통 앞의 보이지 않는 구역은 한계로 남는다.</p>
+
+<h2>b. 사용한 데이터와 모델</h2>
+<h3>b.1 학습 데이터</h3>
+<p>학습 데이터는 평가와 같은 우드락 판 위에서 로봇의 손목 카메라로 직접 촬영하였다. 팔이 정해 둔 관찰 자세를 순서대로 돌며 찍는 프로그램과, 영상을 찍은 뒤 프레임을 뽑는 방법을 함께 사용하였다. 물건의 배치와 방향을 바꿔 가며 여러 차례 촬영하였다.</p>
+<p>라벨링은 처음에 labelImg[7]로 직사각형 상자를 그렸다. 그러나 축에 맞춘 상자는 방향을 돌릴 수 없어, 비스듬히 놓인 물체의 모양과 방향을 담지 못하였다. 잡기 계획에는 물체의 긴 변 방향, 폭, 가운데가 필요하므로 X-AnyLabeling[8]의 Segment Anything 2.1 (Base)[3]로 물체의 윤곽(다각형)을 땄다. 손으로 다듬은 다각형 200장으로 첫 모델을 만들고, 이후 사진은 모델의 예측을 예비 라벨로 삼아 사람이 검수하고 고쳤다. 데이터 구성은 [Table 2]와 같다.</p>
+<p class="cap">[Table 2]<br>학습 데이터(v5d)</p>
+<table>
+<tr><th style="width:20%">항목</th><th>내용</th></tr>
+<tr><td>사진 수</td><td>3,791장(train 2,919 / val 499 / test 373), 640×480 JPG</td></tr>
+<tr><td>형식</td><td>YOLO segmentation. 물체마다 종류 번호와 정규화한 다각형 좌표</td></tr>
+<tr><td>종류</td><td>paper, vinyl, plastic, other의 4종류</td></tr>
+<tr><td>물건 7종</td><td>구긴 종이, 주스팩(종이) / 투명 비닐, 과자 봉지(비닐) / 요구르트병, 흰 컵(플라스틱) / 초코파이 포장(other)</td></tr>
+</table>
+<p>초코파이 포장은 Task 1의 물건이 아니어서 other로 따로 두었고, 실행할 때는 비닐로 처리한다.</p>
+
+<h3>b.2 물체 인식 모델과 fine-tuning</h3>
+<p>사전학습 모델은 COCO[2]로 학습된 Ultralytics YOLO11n-seg[1]이며, 물체마다 상자와 윤곽을 함께 낸다. 층을 고정하지 않고 전체 가중치를 학습하였고, 분류 헤드는 4종류로 바꾸었다. 학습은 네 단계로 진행하였으며 각 단계는 앞 단계의 최고 가중치에서 시작하였다. (1) Segment Anything[3]으로 만든 윤곽으로 학습, (2) 손으로 그린 다각형 200장(val 33장 mask mAP50-95 0.972), (3) 수작업 199장과 검수한 예비 라벨 839장, (4) 최종 3,791장과 사진 변형 증강이다. 최종 단계의 설정은 [Table 3]과 같다.</p>
+<p class="cap">[Table 3]<br>최종 단계의 hyper-parameter</p>
+<table>
+<tr><th style="width:26%">항목</th><th>값</th></tr>
+<tr><td>입력 크기 / batch</td><td>640 / 16</td></tr>
+<tr><td>epoch / patience</td><td>150 / 50(최고 성능은 99 epoch)</td></tr>
+<tr><td>optimizer, 학습률</td><td>Ultralytics 기본 설정(optimizer=auto)</td></tr>
+<tr><td>기본 증강</td><td>hsv_h 0.015, hsv_s 0.5, hsv_v 0.6, 회전 10°, 이동 0.1, 크기 0.3, 좌우 뒤집기 0.5, mosaic 1.0(마지막 10 epoch은 끔)</td></tr>
+<tr><td>추가 증강[5]</td><td>색온도 4500-15000 K, 밝기·대비, 감마, 잡음, 흐림, JPEG 압축, 그림자</td></tr>
+<tr><td>학습 장치 / 시간</td><td>DGX 서버 GPU 1개 / 77분</td></tr>
+</table>
+<p>추가 증강은 평가장의 조명이 학습 때와 다를 경우에 대비한 것이다. 학습한 모델은 NCNN[4] 형식(480×640 입력, 파일 11.5 MB)으로 바꾸어 Raspberry Pi에 올렸다. 더 큰 YOLO11s는 2.2배 느려 제외하였다.</p>
+
+<h3>b.3 LLM</h3>
+<p>Task 2의 종류 판단에는 Claude Opus 5.5를 Anthropic Messages API[9]로 Raspberry Pi에서 직접 호출하였다. 입력은 목표 물체에 초록 상자를 그린 사진 한 장과 시스템 프롬프트(세 종류의 정의와 예시, 한 단어로 답하라는 지시)이고, 출력은 paper, vinyl, plastic 중 하나이다. 호출당 입력은 약 630토큰이며, 시간 제한 6초 안에 답이 없으면 YOLO의 종류를 쓴다. 평가 물건 사진 12장으로 비교하였을 때 Haiku 5.5, Sonnet 5.5, Opus 5.5 모두 12장을 맞혔고 응답 시간 중앙값은 0.69, 0.85, 1.10초였다. 응답 시간의 차이가 물체 하나에 쓸 수 있는 시간에 비해 작으므로 세 모델 중 가장 큰 Opus를 선택하였다.</p>
+<p>외부 LLM을 대신할 수 있는지 확인하기 위해 로컬 시각 언어 모델 Qwen3-VL[10]을 DGX 서버(GPU 메모리 10 GB 할당)에 올려 같은 사진으로 비교하였다(d.2).</p>
+
+<h2>c. 구현</h2>
+<h3>c.1 전체 구조</h3>
+<p>[Table 4]는 처리 단계이다. 모든 계산은 Raspberry Pi에서 이루어지고, Task 2의 종류 판단만 외부 API를 사용한다.</p>
+<p class="cap">[Table 4]<br>처리 단계</p>
+<table>
+<tr><th style="width:20%">단계</th><th>처리</th></tr>
+<tr><td>1 둘러보기</td><td>팔이 먼 줄과 가까운 줄의 관찰 자세 14칸을 ㄹ 모양으로 돌며 사진을 찍고 물체를 찾음</td></tr>
+<tr><td>2 가운데 맞추기</td><td>가장 가까운 물체가 화면 가운데에 오도록 1번 관절을 돌림</td></tr>
+<tr><td>3 분류</td><td>Task 1은 YOLO의 종류. Task 2는 YOLO 확신도가 0.93 미만이면 Claude의 답</td></tr>
+<tr><td>4 잡기 계획</td><td>윤곽을 판 위 좌표로 바꾸어 거리, 1번 각도, 손목 각도, 벌림 폭을 계산</td></tr>
+<tr><td>5 잡기</td><td>역기구학으로 물체 위로 이동, 내려가며 닿음 감지, 닫으며 걸림 감지</td></tr>
+<tr><td>6 확인</td><td>들어올린 뒤 그리퍼 각도와 사진 비교로 잡힘을 확인. 빈손이면 1단계로</td></tr>
+<tr><td>7 놓기</td><td>종류별 색종이 위로 옮겨 놓음</td></tr>
+<tr><td>8 종료</td><td>한 바퀴를 돌아도 잡을 물체가 없으면 기본 자세로 돌아가 끝냄</td></tr>
+</table>
+<p class="c"><span class="fill">[Fig. 1 그림 넣을 자리: 로봇과 작업장 사진, 잡기 계획 화면(윤곽과 잡는 점)]</span></p>
+<p class="cap">[Fig. 1] 로봇과 작업장(왼쪽), 손목 카메라 화면 위에 그린 윤곽과 잡기 계획(오른쪽)</p>
+
+<h3>c.2 카메라 모델과 거리 계산</h3>
+<p>관찰 자세에서 카메라는 판 위 27.7 cm 높이에서 수직보다 41° 앞으로 기울어 내려다보며, 로봇 축에서 15.3-28.2 cm 구간이 화면에 들어온다. 거리 보정은 팔이 손끝을 판 가까이 내린 자리 7곳(15-27 cm)에 표시를 놓고, 관찰 자세에서 그 표시가 찍힌 화면의 줄을 재는 방법으로 하였다. 표시의 위치가 곧 팔이 실제로 가는 자리이므로 자 없이 화면 위치와 팔의 거리를 대응시킬 수 있다. 손목 관절 기준 카메라 위치, 광축의 기울기, 초점거리는 이 실측값에 맞추었다. 맞춘 모델과 실측값의 차이는 0.02 cm 이하이다. 화소의 시선 방향을 d, 카메라 위치를 (x<sub>c</sub>, z<sub>c</sub>), 판의 높이를 z<sub>p</sub>라 하면 판 위의 점은 식 (1)로 구한다.</p>
+<p class="eq">t = (z<sub>p</sub> − z<sub>c</sub>) / d<sub>z</sub>, &nbsp; (x, s) = (x<sub>c</sub> + t·d<sub>x</sub>, t·d<sub>s</sub>) &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; (1)</p>
+<p>이 계산은 판에 닿은 점에서만 정확하다. 카메라가 비스듬히 보므로 높이 h인 점은 실제보다 식 (2)의 Δ만큼 먼 곳으로 계산된다. D는 카메라 바로 아래에서 그 점까지의 수평 거리, H는 카메라 높이이다.</p>
+<p class="eq">Δ = D·h / (H − h) &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; (2)</p>
+<p>예를 들어 카메라 바로 아래에서 20 cm 떨어진 높이 5.3 cm 물체의 윗부분은 4.7 cm 멀리 계산된다. 따라서 거리의 기준은 물체가 판에 닿은 로봇 쪽 가장자리로 삼았다.</p>
+
+<h3>c.3 잡기 계획</h3>
+<p>그리퍼의 최대 간격은 6.0 cm이다. 계획의 원칙은 물체의 짧은 쪽을 가로질러 닫고 긴 쪽의 가운데를 잡는 것이다. 윤곽 처리에는 OpenCV[6]를 사용하였다. 먼저 윤곽 다각형의 변을 판 위 방향으로 바꾸고, 길이로 가중하여 가장 많은 방향을 긴 변 방향으로 정한다. 화면 테두리에 걸린 변은 물체의 변이 아니므로 뺀다. 닫는 방향은 긴 변의 직각이며, 닫는 방향이 화면 가로와 이루는 각을 θ라 하면 손목 각도는 식 (3)이다. 90이면 손가락이 좌우로, 0이면 앞뒤로 닫힌다.</p>
+<p class="eq">wrist = (90 + θ) mod 180 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; (3)</p>
+<p>긴 쪽은 보이는 부분의 가운데를, 짧은 쪽은 로봇 쪽 가장자리에서 반폭만큼 안쪽을 잡는다. 구긴 종이나 비닐처럼 길쭉하지 않은 물체는 윤곽 전체를 판 위 좌표로 바꾼 가운데를 잡고 손가락을 좌우로 닫는다. 좌우로 닫으면 거리 계산이 1-2 cm 틀려도 물체가 두 손가락 사이에 남기 때문이다. 세워 둔 요구르트병은 옆에서 목을 잡으며, 판 위 좌표로 잰 바닥 폭이 5.2 cm 이하일 때만 세운 병으로 본다.</p>
+
+<h3>c.4 내려가기, 닿음 감지, 닫기</h3>
+<p>거리 10-16 cm에서는 그리퍼를 수직으로 세워 내려가고, 그보다 먼 곳은 팔 길이가 모자라 그리퍼를 기울여 접근한다. 0.5 cm씩 내려가면서, 명령한 높이와 실제 관절각으로 계산한 높이의 차가 0.5 cm를 두 번 연속 넘으면 닿은 것으로 본다. 판의 높이는 빈 판에서 거리별로 미리 재었고, 그보다 0.5 cm 아래로는 명령하지 않는다.</p>
+<p>이 그리퍼는 닫히면서 손끝이 아래로 내려온다. 손끝은 최대 3.6 cm 내려오는데, 간격이 6.0 cm에서 5.5 cm로 줄어드는 처음 구간에서 이미 2.3 cm가 내려온다. 종이와 비닐은 손끝이 판에 닿을 때까지 내려간 뒤, 닫는 동안 팔을 식 (4)의 높이로 올려 손끝 높이를 유지한다. d(g)는 그리퍼 각도 g에서 손끝이 내려온 양(실측 표), g<sub>0</sub>는 벌린 각도이다.</p>
+<p class="eq">z(g) = z<sub>0</sub> + d(g) − d(g<sub>0</sub>) &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; (4)</p>
+<p>닫는 동안에는 0.04초마다 그리퍼 각도를 읽는다. 0.12초 동안 6° 미만으로 움직이면 물체에 걸린 것으로 보고, 명령을 걸린 각도보다 5-6° 큰 값으로 낮춘다. 서보가 단단한 물체를 계속 미는 소리와 부하가 이 방법으로 줄었다.</p>
+
+<h3>c.5 잡힘 확인과 놓기</h3>
+<p>들어올린 뒤 그리퍼가 끝까지 닫히지 않았으면 잡은 것이다. 끝까지 닫혔으면 얇은 물체일 수 있으므로, 팔을 10° 돌려 찍은 사진에서 물체가 제자리에 남아 있는지로 판단한다. 놓을 때 비닐은 그리퍼에 붙어 떨어지지 않는 일이 있어, 활짝 벌린 뒤 손목을 ±25°로 두 번 흔든다. 이미 옮긴 물체를 다시 잡지 않도록 색종이와 놓는 자리 주변에서 찾은 물체는 대상에서 뺀다.</p>
+
+<h3>c.6 Task 2의 분류</h3>
+<p>YOLO는 처음 보는 물건도 물체로 찾아내지만 종류는 자주 틀린다(d.2). Task 2에서는 물체로 보는 확신도 기준을 0.4에서 0.25로 낮추고, 겹친 상자는 종류와 무관하게 하나만 남긴다. 종류는 YOLO 확신도가 0.93 이상이면 그대로 쓰고, 그보다 낮으면 Claude의 답을 쓴다.</p>
+
+<h3>c.7 안전장치와 실행</h3>
+<p>모든 관절 명령은 관절별 범위 안으로 제한한다. 같은 자리에서 4번 연속 실패한 물체는 건너뛰어 한 물체에서 시간을 다 쓰지 않게 하였다. API가 실패하면 YOLO의 종류로 진행하며, 별도의 정지 명령으로 약 1.3초 안에 팔을 멈출 수 있다. API 키는 저장소 밖의 파일에 두었다. 실행 명령은 Task 1이 python run_wrist_task.py, Task 2가 같은 명령에 --task2를 붙인 것이다.</p>
+
+<h3>c.8 개발 과정</h3>
+<p>코드 작성과 실행 기록 분석에는 AI 코딩 도구(Claude Code)를 사용하였다. 물건 배치와 로봇 시험, 관찰에 따른 설계 결정(짧은 쪽을 잡고 긴 쪽의 가운데를 잡는 원칙, 닫으면서 올라가는 동작, ㄹ 모양 둘러보기 등)은 팀이 수행하였다. 모든 실행은 사진과 계획 값을 저장하여, 계산을 고친 뒤 같은 사진으로 다시 확인할 수 있게 하였다. 코드와 기록은 저장소[14]에 있다. 주요 실패와 해결은 [Table 5]와 같다.</p>
+<p class="cap">[Table 5]<br>주요 실패와 해결</p>
+<table>
+<tr><th style="width:27%">현상</th><th style="width:36%">원인</th><th>해결과 결과</th></tr>
+<tr><td>노란 조명에서 정답률 60%</td><td>학습 사진의 조명이 한 가지</td><td>사진 변형 증강. 96.9%</td></tr>
+<tr><td>종이팩의 끝이나 모서리를 잡음</td><td>화면에 잘린 윤곽의 끝을 짐작. 가까운 쪽 거리 표의 오차가 최대 3.3 cm</td><td>실측 카메라 모델과 긴 변 방향 기준 계획. 종이팩 3개를 방향을 달리해 모두 첫 시도에 잡음</td></tr>
+<tr><td>납작한 물체 위에서 그리퍼가 닫힘</td><td>닫히는 동안 손끝이 내려올 양(3.6 cm)을 미리 빼고 멈춤</td><td>판까지 내려간 뒤 닫으면서 올라감(식 (4))</td></tr>
+<tr><td>물체가 하나 남았는데 끝없이 둘러봄</td><td>색종이 가장자리의 물체가 보는 각도에 따라 '놓인 것'과 '잡을 것'으로 번갈아 판정됨</td><td>판정 영역을 통일하고 4번 실패하면 건너뜀. 6개를 116초에 옮김</td></tr>
+<tr><td>뒤집어 세운 컵을 요구르트병으로 봄</td><td>화면 폭으로 환산한 값이 실제보다 1.4-1.6배 큼</td><td>판 위 좌표로 잰 바닥 폭 5.2 cm 이하만 병으로 봄</td></tr>
+<tr><td>비닐이 그리퍼에 붙어 떨어지지 않음</td><td>얇고 가벼움</td><td>활짝 벌리고 손목을 흔듦</td></tr>
+<tr><td>세운 컵을 5번 연속 빈손</td><td>식 (2): 컵 윗부분이 4-6 cm 멀리 계산되어 앞뒤로 긴 물체로 보고 그 가운데를 잡음</td><td>로봇 쪽 가장자리와 판 근처 폭을 기준으로 하는 규칙을 저장 사진으로 검증(e.2)</td></tr>
+</table>
+
+<h2>d. 실험 결과: 정확도, 처리 시간, 메모리 사용량</h2>
+<h3>d.1 측정 환경과 방법</h3>
+<p>로봇 실행의 시간은 프로그램이 단계마다 기록한 값이고, 옮긴 결과는 기록과 사람이 본 것을 대조하였다. 메모리는 getrusage로 읽은 최대 상주 메모리(peak RSS)이다. 측정 환경은 [Table 6]과 같다.</p>
+<p class="cap">[Table 6]<br>측정 환경</p>
+<table>
+<tr><th style="width:26%">항목</th><th>내용</th></tr>
+<tr><td>실행 장치</td><td>Raspberry Pi 5 Model B(4코어, 메모리 4 GB), Python 3.11.2, Ultralytics 8.3.253, NCNN</td></tr>
+<tr><td>학습 장치</td><td>DGX 서버 GPU 1개</td></tr>
+<tr><td>로컬 모델 비교</td><td>DGX 서버, GPU 메모리 10 GB 할당</td></tr>
+<tr><td>LLM</td><td>Claude Opus 5.5, Anthropic Messages API</td></tr>
+</table>
+
+<h3>d.2 정확도</h3>
+<p>[Table 7]은 인식 모델의 결과이다. 사진 변형 평가는 검증 사진에 색온도, 밝기, 잡음, 흐림 등 33가지 변형을 준 것으로, 증강 없이 학습한 모델과 비교하였다. 증강의 효과는 조명이 달라질 때 가장 컸다.</p>
+<p class="cap">[Table 7]<br>인식 모델의 정확도</p>
+<table>
+<tr><th style="width:55%">지표</th><th>값</th></tr>
+<tr><td>val 499장 mAP50-95(box / mask)</td><td>0.943 / 0.944</td></tr>
+<tr><td>test 373장(마지막에 한 번 평가), 물체 단위 정답(옮길 칸 기준)</td><td>474 / 493(96.1%)</td></tr>
+<tr><td>변형 33가지 합계: 증강 없음 → 증강</td><td>82.0% → 96.6%</td></tr>
+<tr><td>가장 어려운 변형: 증강 없음 → 증강</td><td>28.7% → 87.3%</td></tr>
+<tr><td>노란 조명 / 잡음: 증강 없음 → 증강</td><td>60.2% → 96.9% / 71.8% → 96.9%</td></tr>
+</table>
+<p>[Table 8]은 종류 판단의 비교이다. 로봇 실행 중 저장한 사진 86장(처음 보는 물건 57장, 학습한 물건 29장)에 같은 초록 상자를 그려 같은 질문을 하였다. YOLO만으로는 72장이 맞았고 Claude는 83장이 맞았다. 메모리 10 GB에 들어가는 로컬 모델은 YOLO와 비슷한 수준이었으며, 오답의 대부분은 광택이 있는 종이팩을 비닐로 본 것이었다.</p>
+<p class="cap">[Table 8]<br>종류 판단 비교(86장)</p>
+<table>
+<tr><th style="width:42%">분류기</th><th>정답</th><th>1회 시간</th><th>메모리</th></tr>
+<tr><td>YOLO11n-seg(본 모델)만</td><td class="c">72(83.7%)</td><td class="c">0.1 s</td><td class="c">Pi CPU</td></tr>
+<tr><td>Claude Opus 5.5</td><td class="c">83(96.5%)</td><td class="c">1.19 s</td><td class="c">외부 API</td></tr>
+<tr><td>YOLO 확신도 0.93 이상 + Claude</td><td class="c">84(97.7%)</td><td class="c">44장만 호출</td><td class="c">-</td></tr>
+<tr><td>Qwen3-VL-4B</td><td class="c">72(83.7%)</td><td class="c">0.35 s</td><td class="c">GPU 9.0 GB</td></tr>
+<tr><td>Qwen3-VL-4B, 4비트</td><td class="c">69(80.2%)</td><td class="c">0.48 s</td><td class="c">GPU 4.4 GB</td></tr>
+<tr><td>Qwen3-VL-8B, 4비트</td><td class="c">63(73.3%)</td><td class="c">0.68 s</td><td class="c">GPU 7.0 GB</td></tr>
+<tr><td>YOLO 확신도 0.93 이상 + Qwen3-VL-4B</td><td class="c">76(88.4%)</td><td class="c">44장만 호출</td><td class="c">-</td></tr>
+</table>
+<p>[Table 9]는 로봇 실행 결과이다. 시도는 그리퍼를 닫은 횟수이고, 놓음은 물건을 칸에 놓은 횟수와 그중 맞는 칸의 수이다. 놓은 횟수가 물건 수보다 많은 것은 옮기다 떨어뜨린 물건을 다시 옮겼거나 실행 중에 물건을 다시 놓았기 때문이다. 학습한 물건 6개는 둘러보기를 고친 뒤 116초에 모두 첫 시도에 옮겼다. 처음 보는 물건은 Claude를 쓰지 않으면 놓은 10번 중 7번만 맞는 칸이었고, Claude를 쓰면 놓은 7번이 모두 맞는 칸이었다. 같은 실행에서 YOLO만으로 판단하였다면 14번의 시도 중 6번의 종류가 틀렸다.</p>
+<p class="cap">[Table 9]<br>로봇 실행 결과</p>
+<table>
+<tr><th style="width:38%">실행</th><th>물건</th><th>시간</th><th>시도</th><th>놓음(맞는 칸/전체)</th><th>남은 물건</th></tr>
+<tr><td>Task 1-2 연습, 둘러보기 수정 전</td><td class="c">6</td><td class="c">355 s</td><td class="c">-</td><td class="c">-</td><td class="c">0</td></tr>
+<tr><td>Task 1-2 연습, 둘러보기 수정 후</td><td class="c">6</td><td class="c">116 s</td><td class="c">6</td><td class="c">6/6</td><td class="c">0</td></tr>
+<tr><td>Task 1-2 연습, 최신 코드(컵을 세워 둠)</td><td class="c">6</td><td class="c">276 s</td><td class="c">12</td><td class="c">6/6</td><td class="c">1(컵)</td></tr>
+<tr><td>처음 보는 종이팩(가로, 세로, 45°)</td><td class="c">3</td><td class="c">96 s</td><td class="c">3</td><td class="c">3/3</td><td class="c">0</td></tr>
+<tr><td>처음 보는 물건, YOLO만</td><td class="c">8</td><td class="c">393 s</td><td class="c">24</td><td class="c">7/10</td><td class="c">1(담배갑)</td></tr>
+<tr><td>처음 보는 물건, Claude 분류(Task 2)</td><td class="c">8</td><td class="c">264 s</td><td class="c">14</td><td class="c">7/7</td><td class="c">1(둥근 병)</td></tr>
+</table>
+
+<h3>d.3 처리 시간</h3>
+<p>[Table 10]은 구간별 시간이다. 물체 하나를 옮기는 15-20초 가운데 계산은 Task 1에서 1초 미만이고 나머지는 팔의 이동이다. 한 번 빈손이 되면 15초 이상을 잃으므로, 전체 시간은 계산 속도보다 첫 시도 성공률이 좌우한다. NCNN 변환으로 모델 추론은 사진 한 장에 0.8초에서 0.11초로 줄었고, 둘러보기 한 바퀴는 이동 시간을 줄이고 같은 사진의 검출 결과를 다시 써서 13초에서 9초가 되었다.</p>
+<p class="cap">[Table 10]<br>구간별 처리 시간</p>
+<table>
+<tr><th style="width:52%">구간</th><th>시간</th></tr>
+<tr><td>검출 1장(추론과 윤곽 후처리, Pi CPU, 40장)</td><td>평균 0.145 s, 중앙값 0.138 s</td></tr>
+<tr><td>모델 추론만: PyTorch → NCNN</td><td>0.8 s → 0.11 s</td></tr>
+<tr><td>잡기 계획 1회</td><td>중앙값 0.014 s</td></tr>
+<tr><td>Claude 응답(Task 2 실행의 13회)</td><td>평균 1.5 s(0.8-2.3 s)</td></tr>
+<tr><td>모델 적재와 첫 추론</td><td>2.7 s</td></tr>
+<tr><td>둘러보기 한 바퀴(14칸)</td><td>약 9 s</td></tr>
+<tr><td>물체 1개, Task 1-2(116 s 실행의 평균)</td><td>15.2 s = 찾기 3.6 + 잡기 5.5 + 확인 1.1 + 놓기 5.0</td></tr>
+<tr><td>물체 1개, Task 2(264 s 실행의 평균)</td><td>20.5 s = 찾기 3.6 + 분류와 계획 2.0 + 잡기 8.0 + 확인 1.0 + 놓기 5.8</td></tr>
+</table>
+
+<h3>d.4 메모리 사용량</h3>
+<p>[Table 11]은 메모리 사용량이다. 저장한 사진 40장을 실제 프로그램의 검출 함수와 계획 함수에 넣어 측정하였으며, 카메라와 서보 통신은 포함하지 않았다. 최대 상주 메모리는 419 MB로 Raspberry Pi 메모리 4 GB의 약 10%이다. 비교한 로컬 시각 언어 모델은 GPU 메모리 4.4-9.0 GB가 필요하여 Raspberry Pi에서는 실행할 수 없다.</p>
+<p class="cap">[Table 11]<br>메모리 사용량</p>
+<table>
+<tr><th style="width:52%">항목</th><th>값</th></tr>
+<tr><td>모델 파일(NCNN)</td><td>11.5 MB</td></tr>
+<tr><td>프로그램 모듈을 불러온 직후</td><td>60 MB</td></tr>
+<tr><td>모델 적재와 추론 중 최대 상주 메모리</td><td>419 MB</td></tr>
+<tr><td>로컬 시각 언어 모델(비교)</td><td>GPU 4.4-9.0 GB</td></tr>
+</table>
+
+<h3>d.5 제외한 방법</h3>
+<p>YOLO11s는 2.2배 느려 제외하였다. 세로로 놓인 비닐을 위해 90° 회전 사진을 추가한 학습은 효과가 없었다. 공공 데이터(AI Hub 생활 폐기물 이미지[15])의 추가 학습은 촬영 조건이 손목 카메라의 근접 화면과 달라 제외하였다. 처음 보는 물건에서 막힌 곳은 검출이 아니라 잡기였기 때문이기도 하다. Claude가 물체의 위치까지 찾는 방식은 느리고 사람이 대화창을 지켜야 하여 명령 한 줄 실행에 맞지 않았다. 로컬 시각 언어 모델은 정확도가 낮고 평가 중 서버 연결이 필요하여 실행에는 쓰지 않았다.</p>
+
+<h2>e. 결론 및 개선 방안</h2>
+<h3>e.1 결론</h3>
+<p>본 프로젝트는 손목 카메라 한 대와 Raspberry Pi의 CPU만으로 쓰레기를 찾고, 분류하고, 옮기는 로봇을 구현하였다. 학습한 물건 6개는 116초에 옮겼고, 처음 보는 물건은 Claude의 분류로 옮긴 것 모두를 맞는 칸에 놓았다.</p>
+<p>얻은 결론은 세 가지이다. 첫째, 윤곽이 필요하다. 손목 방향과 잡는 자리는 직사각형 상자로는 정할 수 없었고, 분할 모델의 윤곽을 판 위 좌표로 바꾸어야 계산할 수 있었다. 둘째, 처음 보는 물건에서는 검출과 분류를 나누는 것이 효과적이다. 작은 모델은 물체가 있다는 것은 찾지만 종류는 86장 중 72장만 맞혔고, LLM이 이를 83장으로 올렸다. 셋째, 시간과 성공을 좌우한 것은 인식이 아니라 잡기였다. 실패의 대부분은 거리와 높이의 계산에서 나왔고, 실측한 카메라 모델과 그리퍼 형상을 계산에 넣을 때마다 줄었다.</p>
+
+<h3>e.2 한계</h3>
+<p>첫째, 키가 큰 물체의 거리이다. 사진 한 장으로는 물체의 높이와 앞뒤 길이를 구별할 수 없어, 세운 컵을 앞뒤로 긴 물체로 계산하여 5번 연속 놓쳤다. 플라스틱에 한해 로봇 쪽 가장자리에서 판 근처 폭의 절반만큼 안쪽을 잡는 규칙을 만들어 저장한 사진 37장으로 확인하였다. 컵을 놓친 8장은 잡는 자리가 0.7-3.4 cm 가까워졌고, 종이팩과 길쭉한 병을 잡았던 사진의 계획은 바뀌지 않았다. 컵을 잡았던 사진 3장 중 2장도 잡는 자리가 1.3-1.5 cm 가까워졌다. 이 규칙은 보고서 작성 시점에 로봇으로 시험하지 못하였으므로 효과는 확인되지 않았다. 세운 종이컵은 앞뒤로 누운 종이팩과 구별할 수 없어 같은 문제가 남는다.</p>
+<p>둘째, 보이지 않는 구역이다. 로봇 축에서 약 10 cm 안쪽은 카메라에 보이지 않고 팔도 닿지 않으며, 10-15 cm 구간은 지금의 관찰 자세에서 보이지 않는다.</p>
+<p>셋째, 그리퍼의 한계이다. 폭이 6 cm에 가까운 둥근 병은 손가락이 옆을 눌러 굴러갔고, 22 cm보다 먼 곳의 비닐은 그리퍼를 30° 넘게 기울여야 하여 자주 놓쳤다.</p>
+<p>넷째, 분류 기준이다. YOLO 확신도 0.93 이상이면 Claude에 묻지 않는데, 플라스틱 병을 종이 0.95로 본 사례가 한 번 있었다. Claude를 쓰려면 평가장에서 인터넷 연결도 필요하다.</p>
+<p>다섯째, 로봇 실행 수치는 실행 한두 번의 결과이며 반복 측정한 평균이 아니다.</p>
+
+<h3>e.3 개선 방안</h3>
+<p>첫째, 높이를 직접 잰다. 팔을 앞으로 옮긴 두 번째 사진과의 시차로 물체의 높이를 구하면 식 (2)의 오차를 없앨 수 있다. 둘째, 가까운 관찰 자세를 추가하여 10-15 cm 구간을 본다. 셋째, Task 2에서는 확신도와 관계없이 항상 LLM에 묻는다. 처음 보는 물건은 14번 중 13번을 이미 물었으므로 늘어나는 시간은 작다. 넷째, 외부 LLM 없이 동작하도록 Claude의 답을 라벨로 삼아 로컬 모델을 미세 조정한다. 이를 위해 실행 중 저장한 사진 372장에 Claude의 답을 모아 두었다. 다섯째, 처음 보는 물건의 사진을 학습 데이터에 추가하여 인식 모델 자체의 종류 판단을 높인다.</p>
+
+<h2>f. 참고문헌</h2>
+<p class="ref"><b>모델과 알고리즘</b></p>
+<p class="ref">[1] G. Jocher and J. Qiu, “Ultralytics YOLO11,” 2024, [Online], Available: https://github.com/ultralytics/ultralytics.</p>
+<p class="ref">[2] T.-Y. Lin, M. Maire, S. Belongie, J. Hays, P. Perona, D. Ramanan, P. Dollár, and C. L. Zitnick, “Microsoft COCO: Common Objects in Context,” European Conference on Computer Vision (ECCV), Zurich, Switzerland, pp. 740-755, Sep., 2014.</p>
+<p class="ref">[3] N. Ravi et al., “SAM 2: Segment Anything in Images and Videos,” arXiv preprint arXiv:2408.00714, 2024.</p>
+<p class="ref"><b>라이브러리와 도구</b></p>
+<p class="ref">[4] Tencent, “ncnn: A High-performance Neural Network Inference Framework Optimized for the Mobile Platform,” [Online], Available: https://github.com/Tencent/ncnn.</p>
+<p class="ref">[5] A. Buslaev, V. I. Iglovikov, E. Khvedchenya, A. Parinov, M. Druzhinin, and A. A. Kalinin, “Albumentations: Fast and Flexible Image Augmentations,” Information, vol. 11, no. 2, 125, 2020.</p>
+<p class="ref">[6] G. Bradski, “The OpenCV Library,” Dr. Dobb's Journal of Software Tools, 2000.</p>
+<p class="ref">[7] Tzutalin, “LabelImg,” [Online], Available: https://github.com/HumanSignal/labelImg.</p>
+<p class="ref">[8] CVHub, “X-AnyLabeling,” [Online], Available: https://github.com/CVHub520/X-AnyLabeling.</p>
+<p class="ref"><b>LLM</b></p>
+<p class="ref">[9] Anthropic, “Claude API Documentation: Messages API, Vision,” [Online], Available: https://docs.anthropic.com.</p>
+<p class="ref">[10] Qwen Team, Alibaba Cloud, “Qwen3-VL,” 모델 카드, [Online], Available: https://huggingface.co/Qwen.</p>
+<p class="ref"><b>하드웨어, 데이터, 과제 자료</b></p>
+<p class="ref">[11] Yahboom, “DOFBOT AI Vision Robotic Arm,” [Online], Available: https://www.yahboom.net/study/Dofbot-Pi.</p>
+<p class="ref">[12] Raspberry Pi Ltd., “Raspberry Pi 5,” [Online], Available: https://www.raspberrypi.com/products/raspberry-pi-5/.</p>
+<p class="ref">[13] 피지컬 AI 수업 자료, 기말 프로젝트 과제 설명, 2026.</p>
+<p class="ref">[14] 본 팀의 프로젝트 저장소(비공개), https://github.com/chlwjddls0923/dofbot.</p>
+<p class="ref">[15] AI Hub, “생활 폐기물 이미지,” [Online], Available: https://www.aihub.or.kr/aihubdata/data/view.do?dataSetSn=140.</p>
+
+</body>
+</html>
