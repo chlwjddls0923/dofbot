@@ -361,6 +361,10 @@ def run(args):
                             cls = label
                             others = [q for q in objs if q is not obj0]
                             plan = plan_grasp(obj, base, tbl, forced, others, rot=rot)
+                            if plan['skip'] and plan['mode'] is not None and not forced:   # 위와 같이: 옆 물체 때문이면 그래도 시도
+                                forced = True
+                                plan = plan_grasp(obj, base, tbl, True, others, rot=rot)
+                                plan['notes'].append('다시 시도: 옆 물체와 가까워도 시도')
             log.save(f'try{k}_target.jpg', draw_plan(img, obj, plan))
             log.save(f'try{k}_raw.jpg', img)                              # 표시 없는 원본: 계산 바꾼 뒤 다시 돌려볼 때
             print(f"  {describe(obj)}")
