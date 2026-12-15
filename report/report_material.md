@@ -914,3 +914,10 @@
 - README 첫머리에 최종 실행 방법·폴더 구성, .gitignore 에 .DS_Store·data/·zip
 - 로컬·원격 모든 브랜치 끝이 main 에 포함됨을 확인한 뒤 로컬 feat/* 4개 삭제. 키 검사: 전체 기록에서 sk-ant- 0건
 - 한계: 파이가 꺼져 있어 파이 dofbot_task2 폴더가 3c31931 과 같은지 다시 확인하지 못함
+
+### 6-34. 최상위 파일을 robot/ 폴더로 (12/15, 사용자 "폴더를 만들어서 정리해")
+- 최상위 .py 16개, 설정 json 3개, tools/ 를 git mv 로 robot/ 에 옮김 (기록 유지). 파일끼리 같은 폴더에서 불러 쓰는 구조라 한 폴더에 둠
+- 코드 수정은 sim/check_mujoco.py 의 경로 한 줄뿐(robot/ 에서 arm_ik 를 불러옴)
+- 확인: 맥에서 하드웨어 스텁으로 run_wrist_task 등 모듈 9개 불러오기 성공, bins.json·table_floor.json 경로 정상, 전체 py_compile 통과
+- README 에 실행 명령(cd robot), 폴더 표, robot/ 파일별 역할(최종 실행 / 도구 / 초기 개발 코드) 추가
+- 파이 폴더(~/choi/dofbot_task2)는 그대로라 평가에 쓴 실행 방법은 바뀌지 않음

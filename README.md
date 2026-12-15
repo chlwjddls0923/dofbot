@@ -9,23 +9,66 @@
 
 ```bash
 # 파이 (Raspberry Pi 5)
+cd robot
 PY=~/choi/.venv-yolo11/bin/python
-mkdir -p models && cp -r train/ncnn_wrist_seg_v5d_c4_rb models/    # 최종 모델 (models/ 는 git 밖이라 복사)
+mkdir -p models && cp -r ../train/ncnn_wrist_seg_v5d_c4_rb models/   # 최종 모델 (models/ 는 git 밖이라 복사)
 $PY run_wrist_task.py            # Task 1: 학습한 물건 전부 옮기기
 $PY run_wrist_task.py --task2    # Task 2: 처음 보는 물건, 종류는 Claude API (키: ~/choi/.anthropic.env, 권한 600, git 밖)
 tools/stop_robot.py              # 멈추기 (맥에서는 ssh dofbot /home/pi/choi/dofbot_task2/tools/stop_robot.py)
 ```
 
+파이의 `~/choi/dofbot_task2` 폴더는 이 저장소의 `robot/` 폴더와 같은 구성입니다 (파일이 한 폴더에 모여 있어야 서로 불러 씀).
+
+### 폴더
+
 | 폴더 | 내용 |
 |---|---|
-| 맨 위 `*.py`, `*.json` | 로봇 실행 코드와 실측 설정 (bins.json 수거 위치, table_floor.json 판 높이, calib_y_to_r.json 거리) |
-| `tools/` | 실측·시험 도구 (판 높이, 놓는 위치, 그리퍼, 모델 비교, 멈추기) |
+| `robot/` | 로봇 실행 코드, 실측 설정, 도구 (아래 표) |
 | `train/` | 라벨링·학습 코드와 기록 (`train/label/records/`), 최종 모델 `train/ncnn_wrist_seg_v5d_c4_rb/` |
 | `records/` | 현장 시험 기록 (12/11~12/13) |
 | `report/` | 보고서·발표 자료, 근거 대장 (`report/evidence/`), 작업 기록 `report/report_material.md` |
-| `sim/` | MuJoCo 관절 규약 확인 |
+| `sim/` | MuJoCo로 관절 각도 규약 확인 |
 
-아래는 개발 초기(관절 각도 계산·잡기)에 쓴 설명입니다.
+### `robot/` 파일
+
+최종 실행 (`run_wrist_task.py`가 불러 쓰는 것)
+
+| 파일 | 역할 |
+|---|---|
+| `run_wrist_task.py` | **진입점.** 둘러보기 → 가장 가까운 물체 → 잡기 → 잡힘 확인 → 종류별 색종이에 놓기 → 반복. `--task2`면 Claude 분류 |
+| `auto_grasp.py` | 손목 카메라 사진에서 YOLO로 물체·윤곽 찾기, 판 위 좌표 계산(카메라 모델), 잡기 계획 |
+| `box_plan.py` | 윤곽 기반 잡기 계획: 길쭉한 물체는 긴 변 직각으로, 세운 컵·병 규칙 |
+| `grasp.py` | 정한 위치로 내려가며 닿음 확인(관절각 FK) → 닫으며 손끝 높이 유지 → 걸림 감지 → 들어올리기 |
+| `place.py` | 종류별 수거 위치(`bins.json`)로 옮겨 놓기, 놓을 때 손목 흔들기 |
+| `arm_ik.py` | 관절 각도 ↔ 그리퍼 끝 위치 (평면 3링크 FK / IK) |
+| `capture_sweep.py` | 서보 연결, 관절 범위 제한, 자세 이동 (다른 파일이 공통으로 씀) |
+| `detect_yolo.py` | YOLO 모델 열기·검출 공통 함수 |
+| `claude_cls.py` | Task 2: 목표 물체에 초록 상자를 그린 사진을 Claude API에 보내 재질(paper·vinyl·plastic)을 받음 |
+| `bins.json` | 색종이 수거 위치 (실측) |
+| `table_floor.json` | 판 높이 (자로 잰 5곳) |
+| `calib_y_to_r.json` | 화면 줄 → 거리 표 (카메라 모델 이전의 보정, 일부 계산에 남아 있음) |
+
+도구 (`robot/tools/`)
+
+| 파일 | 역할 |
+|---|---|
+| `stop_robot.py` | 멈추기: 실행 중 프로그램 강제 종료 → 그리퍼 벌림 → 4 cm 올림 → 기본 자세 |
+| `probe_table.py` | 판 높이 실측 (닿을 때까지 내려가 기록) |
+| `place_calib.py` | 수거 위치 실측 |
+| `grip_test.py` | 그리퍼 쥐는 힘 시험 |
+| `compare_models.py` | 저장 사진으로 모델 두 개 비교 |
+
+초기 개발 코드 (최종 실행에는 안 씀, 기록으로 둠)
+
+| 파일 | 역할 |
+|---|---|
+| `run_task.py`, `board.py` | 상단 카메라 방식 과제 실행과 사진 → 좌표 변환 (12/07 손목 카메라만 쓰기로 바꾸며 중단) |
+| `capture_dataset.py` | 학습 사진 촬영 (상단 + 손목) |
+| `scan_detect.py` | 팔을 돌리며 자세마다 YOLO 검출 |
+| `jog_arm.py`, `arm_step.py` | 키보드로 관절 움직이기, 한 단계씩 움직이고 사진 찍기 |
+| `cam_test.py` | 손목 카메라 연결 확인 |
+
+아래는 개발 초기(관절 각도 계산·잡기)에 쓴 설명입니다. 코드 경로는 이제 `robot/` 아래입니다.
 
 ---
 

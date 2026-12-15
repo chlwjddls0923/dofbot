@@ -26,7 +26,7 @@ import sys
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.dirname(HERE))
+sys.path.insert(0, os.path.join(os.path.dirname(HERE), 'robot'))
 
 import types                                            # noqa: E402  (capture_sweep 는 cv2 가 필요해서 LIMITS 만 흉내)
 if 'capture_sweep' not in sys.modules:
