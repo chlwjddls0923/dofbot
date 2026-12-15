@@ -60,7 +60,7 @@ TABLE_Z = -4.0               # 모델 높이에서 책상 (처짐·링크 오차
 
 
 def table_at(r):
-    """거리 r 에서 책상(우드락 판) 높이, 모델 기준 cm. table_floor.json(12/13 실측: 10cm -3.5 ~ 18cm 부터 -2.1)이 있으면 그 값,
+    """거리 r 에서 책상(우드락 판) 높이, 모델 기준 cm. table_floor.json(12/13 자 실측: 9cm -2.0 ~ 24cm -0.9)이 있으면 그 값,
     없으면 TABLE_Z. 닿은 높이로 물체 높이를 잴 때 씀 (-4 로 두면 먼 곳의 얇은 비닐을 높이 2cm 물체로 봄)"""
     from grasp import table_floor
     t = table_floor(r)
