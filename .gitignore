@@ -1,36 +1,14 @@
 __pycache__/
 *.pyc
-.ipynb_checkpoints/
-*.bak
-# 모델 파일 (공개 모델, 직접 받아서 models/에 넣기)
-models/
-# 실행 결과물
-results/
-scans/
-dataset/
-jog_snaps/
-# 학습 (train/): 사진·모델·환경은 용량이 커서 git 밖으로
-train/raw/
-train/runs/
-train/ncnn_*/
-train/venv/
-train/.cache/
-train/logs/
-*.pt
-sim/model/
-sim/out/
-# 촬영 데이터 묶음 (DGX /data/dofbot/labeling 에서 관리)
-dofbot_dataset_*.zip
-# 맥·로컬 파일
 .DS_Store
-data/
-session_*.zip
-train/ncnn_*.zip
-# 오프라인 동작 비교 결과 (sim/offline_equiv/README.md)
-sim/offline_equiv/out/
-sim/offline_equiv/run/
-sim/offline_equiv/unit/*.json
-sim/offline_equiv/unit/*.pkl
-# 최종 모델은 저장소에 둠 (위 train/ncnn_*/ · *.pt 의 예외)
-!train/ncnn_wrist_seg_v5d_c4_rb/
-!train/ncnn_wrist_seg_v5d_c4_rb/best.pt
+# 실행 결과 (run_wrist_task.py, tools/)
+results/
+# Claude API 키는 저장소 밖에 둠 (~/choi/.anthropic.env). 실수로 여기 두더라도 올리지 않음
+*.env
+.env*
+# 같은 폴더에서 main 브랜치를 쓰다 넘어왔을 때 남는 로컬 폴더
+/data/
+/train/
+/sim/
+/robot/
+*.zip
