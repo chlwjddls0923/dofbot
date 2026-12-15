@@ -1,4 +1,35 @@
-# DofBot: 관절 각도를 계산해서 물체 잡기
+# DofBot 분리수거 로봇 (8조, Physical AI 실습)
+
+손목 카메라 하나로 쓰레기를 찾고(YOLO11n-seg), 종류를 정하고(Task 2는 확신도 0.93 미만일 때 Claude), 관절 각도를 직접 계산해 색종이 3곳(파랑 종이 · 빨강 플라스틱 · 초록 비닐)으로 옮깁니다.
+
+## 최종 버전 (12/14 평가 기준)
+
+이 저장소는 `main` 브랜치 하나만 둡니다. 개발 중 쓰던 브랜치(feat/task2, feat/wrist-seg-manual, feat/wrist-labeling, feat/pi-field-1212)는 모두 `main`에 병합해 커밋 기록으로 남겼습니다.
+파이의 `~/choi/dofbot_task2` 폴더가 이 코드(Task 1·2 공용)입니다.
+
+```bash
+# 파이 (Raspberry Pi 5)
+PY=~/choi/.venv-yolo11/bin/python
+mkdir -p models && cp -r train/ncnn_wrist_seg_v5d_c4_rb models/    # 최종 모델 (models/ 는 git 밖이라 복사)
+$PY run_wrist_task.py            # Task 1: 학습한 물건 전부 옮기기
+$PY run_wrist_task.py --task2    # Task 2: 처음 보는 물건, 종류는 Claude API (키: ~/choi/.anthropic.env, 권한 600, git 밖)
+python3 tools/stop_robot.py      # 멈추기 (그리퍼 벌림 → 4 cm 올림 → 기본 자세)
+```
+
+| 폴더 | 내용 |
+|---|---|
+| 맨 위 `*.py`, `*.json` | 로봇 실행 코드와 실측 설정 (bins.json 수거 위치, table_floor.json 판 높이, calib_y_to_r.json 거리) |
+| `tools/` | 실측·시험 도구 (판 높이, 놓는 위치, 그리퍼, 모델 비교, 멈추기) |
+| `train/` | 라벨링·학습 코드와 기록 (`train/label/records/`), 최종 모델 `train/ncnn_wrist_seg_v5d_c4_rb/` |
+| `records/` | 현장 시험 기록 (12/11~12/13) |
+| `report/` | 보고서·발표 자료, 근거 대장 (`report/evidence/`), 작업 기록 `report/report_material.md` |
+| `sim/` | MuJoCo 관절 규약 확인 |
+
+아래는 개발 초기(관절 각도 계산·잡기)에 쓴 설명입니다.
+
+---
+
+## DofBot: 관절 각도를 계산해서 물체 잡기
 
 Yahboom DofBot(라즈베리파이)으로 책상 위 물체를 잡는 방법을 정리했습니다.
 학습 모델이나 ROS 없이 **삼각함수로 관절 각도를 직접 계산(IK)** 하고, 닿을 때까지 내려가서 잡습니다.

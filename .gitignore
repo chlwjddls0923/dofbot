@@ -21,3 +21,8 @@ sim/model/
 sim/out/
 # 촬영 데이터 묶음 (DGX /data/dofbot/labeling 에서 관리)
 dofbot_dataset_*.zip
+# 맥·로컬 파일
+.DS_Store
+data/
+session_*.zip
+train/ncnn_*.zip
