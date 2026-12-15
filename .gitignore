@@ -26,3 +26,8 @@ dofbot_dataset_*.zip
 data/
 session_*.zip
 train/ncnn_*.zip
+# 오프라인 동작 비교 결과 (sim/offline_equiv/README.md)
+sim/offline_equiv/out/
+sim/offline_equiv/run/
+sim/offline_equiv/unit/*.json
+sim/offline_equiv/unit/*.pkl

@@ -1,0 +1,95 @@
+{
+ "t1_empty": {
+  "task2": false,
+  "stall": null,
+  "block_h": null,
+  "scenes": 3,
+  "img_glob": "*.jpg",
+  "img_off": 0,
+  "img_n": 40,
+  "max_rounds": 30
+ },
+ "t1_hold": {
+  "task2": false,
+  "stall": 120,
+  "block_h": null,
+  "scenes": 4,
+  "img_glob": "*.jpg",
+  "img_off": 100,
+  "img_n": 40,
+  "max_rounds": 30
+ },
+ "t1_block": {
+  "task2": false,
+  "stall": 130,
+  "block_h": 3.0,
+  "scenes": 4,
+  "img_glob": "*.jpg",
+  "img_off": 300,
+  "img_n": 40,
+  "max_rounds": 30
+ },
+ "t1_hold2": {
+  "task2": false,
+  "stall": 150,
+  "block_h": 1.0,
+  "scenes": 5,
+  "img_glob": "*.jpg",
+  "img_off": 600,
+  "img_n": 50,
+  "max_rounds": 30
+ },
+ "t2_hold": {
+  "task2": true,
+  "stall": 120,
+  "block_h": null,
+  "scenes": 4,
+  "img_glob": "*.jpg",
+  "img_off": 200,
+  "img_n": 40,
+  "max_rounds": 30
+ },
+ "t2_block": {
+  "task2": true,
+  "stall": null,
+  "block_h": 2.5,
+  "scenes": 3,
+  "img_glob": "*.jpg",
+  "img_off": 450,
+  "img_n": 40,
+  "max_rounds": 30
+ },
+ "t2_hold2": {
+  "task2": true,
+  "stall": 140,
+  "block_h": 4.0,
+  "scenes": 5,
+  "img_glob": "*.jpg",
+  "img_off": 800,
+  "img_n": 50,
+  "max_rounds": 30
+ },
+ "t2_relabel": {
+  "task2": true,
+  "stall": null,
+  "scenes": 2,
+  "img_glob": "*.jpg",
+  "img_off": 200,
+  "img_n": 40,
+  "max_rounds": 30,
+  "img_list": [
+   "results__look_b090.jpg",
+   "results__look_b090.jpg",
+   "results__look_b090.jpg",
+   "results__look_b090.jpg",
+   "results__look_b090.jpg",
+   "results__look_b090.jpg",
+   "results__look_b090.jpg",
+   "results__look_b090.jpg",
+   "results__look_b090.jpg",
+   "results__look_b090.jpg"
+  ],
+  "claude_label": "paper",
+  "sure_conf": 1.01
+ }
+}
