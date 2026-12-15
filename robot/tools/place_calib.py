@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/home/pi/choi/.venv-yolo11/bin/python
 """물건을 아는 자리에 내려놓고 관찰 자세에서 찍어, 사진으로 계산한 거리와 실제 거리를 비교 (역계산 보정용).
 
 12/13 사용자 제안: "그리퍼를 벌리면 내가 물건을 끼워줄게. 팔이 바닥에 물건을 두고 그 위치를 역계산".
@@ -9,6 +9,7 @@
 거리는 모두 모델 좌표 (잡을 때도 같은 모델로 가므로 팔이 덜 나가는 치우침은 저절로 상쇄)
 
 쓰는 법: place_calib.py cup_tan:14:0:2.5 cup_tan:18:0:2.5 ...   (이름:거리:손목:손끝~바닥cm, 1번은 --base)
+  신호 주기 (맥에서): ssh dofbot touch /tmp/rbtest/calib_go   (기다리는 중이면 /tmp/rbtest/calib_waiting 이 있음)
 """
 import argparse
 import json
@@ -62,7 +63,7 @@ def analyze(img, base, r_known, table, tag, run_dir):
     if not objs:
         return {'found': False}
     target = min(objs, key=lambda o: abs(o['cx'] - ag.FRAME_W / 2))
-    obj, plan = ag.choose_plan(objs, base, table, 0.0, first=target)
+    obj, plan = ag.choose_plan(objs, base, table, first=target)
     mask = target['mask']
     top, bot = col_rows(mask, ag.FRAME_W / 2)
     ys, xs = np.nonzero(mask)
@@ -100,6 +101,7 @@ def main():
     table = ag.load_table()
     run_dir = os.path.join(OUT, datetime.now().strftime('run_%Y%m%d_%H%M%S'))
     os.makedirs(run_dir, exist_ok=True)
+    os.makedirs(os.path.dirname(GO), exist_ok=True)     # /tmp 는 재부팅 때 비워짐. 없으면 팔을 벌린 채 세운 뒤 WAITING 파일을 만들다 멈춤
     robot = ag.Robot()
     arm = robot.arm
     b = args.base
@@ -122,6 +124,7 @@ def main():
             contact, hits, base_dz = None, 0, None
             z = min(LOAD_Z, z_target + 2.0)            # 2cm 위까지는 한 번에, 그 아래는 0.5cm 씩 닿는지 보며
             move(arm, b, r, z, w, final, 700)
+            # 닿음 판정은 grasp.grasp(CONTACT_DZ 0.5)·probe_table(STEP 0.2, 치우침 중앙값, HIT_DZ 0.5)과 따로 둔 같은 방식 (기준값만 다름)
             while z > z_target + 1e-6:
                 prev, z = z, round(max(z - STEP, z_target), 2)
                 cmd, real = move(arm, b, r, z, w, final, 250)

@@ -2,16 +2,17 @@
 """
 그리퍼만 닫아 보기 (12/13 "드르르륵" 소리 확인용). 1~5번 관절은 지금 자세 그대로 두고 그리퍼만 움직임.
 grasp.py 와 같은 close_grip 사용: 닫는 동안 0.04초마다 읽어 물체에 걸리면 바로 (걸린 각도 + hold) 로 명령을 낮춤.
-  ssh dofbot ~/choi/dofbot/tools/grip_test.py                    # 열고 5초 뒤 닫음, +25 로 3초 쥔 뒤 엶
-  ssh dofbot ~/choi/dofbot/tools/grip_test.py --hold 15 --wait 8 # 덜 세게, 물체 넣을 시간 8초
-물체만 손가락 사이에 넣고 손가락은 넣지 말 것. 멈추기: ssh dofbot ~/choi/dofbot/tools/stop_robot.py
+  ssh dofbot /home/pi/choi/dofbot_task2/tools/grip_test.py                    # 열고 5초 뒤 닫음, +HOLD_EXTRA(지금 15) 로 3초 쥔 뒤 엶
+  ssh dofbot /home/pi/choi/dofbot_task2/tools/grip_test.py --hold 10 --wait 8 # 덜 세게, 물체 넣을 시간 8초
+물체만 손가락 사이에 넣고 손가락은 넣지 말 것. 멈추기: ssh dofbot /home/pi/choi/dofbot_task2/tools/stop_robot.py
+(맥에서 ~ 를 쓰면 맥 홈으로 바뀌어 실패하므로 절대경로로 칠 것. grasp·capture_sweep 은 이 파일 상위 폴더 = robot/ 에서 불러옴)
 """
 import argparse
 import os
 import sys
 import time
 
-HERE = os.path.expanduser('~/choi/dofbot')
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # tools/ 의 상위 = robot/ (예전: ~/choi/dofbot 복구용 폴더 고정)
 sys.path.insert(0, HERE)
 import grasp as G
 from capture_sweep import Arm

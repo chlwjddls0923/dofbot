@@ -68,7 +68,6 @@ tools/stop_robot.py              # 멈추기 (맥에서는 ssh dofbot /home/pi/c
 | `probe_table.py` | 판 높이 실측 (닿을 때까지 내려가 기록) |
 | `place_calib.py` | 수거 위치 실측 |
 | `grip_test.py` | 그리퍼 쥐는 힘 시험 |
-| `compare_models.py` | 저장 사진으로 모델 두 개 비교 |
 
 초기 개발 코드 (최종 실행에는 안 씀, 기록으로 둠)
 

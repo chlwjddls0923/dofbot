@@ -2,14 +2,18 @@
 """
 책상 높이 실측 (12/13 사용자 제안: "그리퍼가 책상에 닿아있을 때 모터 각도를 실측해서 그 범위를 안 넘어가게").
 빈 책상 여러 곳에서 0.2cm씩 내려가다 닿으면 바로 멈추고 올라옴. 닿았을 때 실제 관절 각도로 계산한 손가락 끝 높이 = 책상 높이.
-  ssh dofbot ~/choi/dofbot/tools/probe_table.py              # 1번 90, 거리 10~22cm
-  ssh dofbot ~/choi/dofbot/tools/probe_table.py --r 12 16 --bases 60 90
-결과로 table_floor.json 을 만들면 grasp.py 가 '책상 - 0.5cm' 보다 낮게는 명령하지 않음
-멈추기: ssh dofbot ~/choi/dofbot/tools/stop_robot.py
+  ssh dofbot /home/pi/choi/dofbot_task2/tools/probe_table.py              # 1번 90, 거리 10~22cm
+  ssh dofbot /home/pi/choi/dofbot_task2/tools/probe_table.py --r 12 16 --bases 60 90
+결과는 results/table_probe_*.json 에만 씀 (table_floor.json 은 만들지 않음). 멈추기: ssh dofbot /home/pi/choi/dofbot_task2/tools/stop_robot.py
+
+기록용 (12/13 오전 방식, 최종 실행에는 안 씀):
+  판을 눌러서 닿음을 재는 방식이라 몸통이 들려 1~1.6cm 낮게 재졌음 (results/table_probe_20261213_122523.json).
+  12/13 오후부터 table_floor.json 은 사용자 자 실측 값이고, grasp.py 의 바닥 한계는 '판 + GRIP_CLEAR(0.3cm)' 임
+  (예전 '책상 - FLOOR_MARGIN' 방식은 안 씀). 이 도구는 지금도 바닥 한계 MIN_Z(-5) 까지 판을 누르며 내려가니 다시 돌릴 때 주의.
 """
 import argparse, os, sys, json, math, time
 from datetime import datetime
-HERE = os.path.expanduser('~/choi/dofbot')
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # tools/ 의 상위 = robot/ (예전: ~/choi/dofbot 복구용 폴더 고정)
 sys.path.insert(0, HERE)
 import grasp as G
 import auto_grasp as ag
@@ -28,7 +32,9 @@ CLEAR_CM = 8.0        # 물체에서 이만큼 안의 자리는 건너뜀
 
 def probe(arm, b, r, log):
     """막히기 전에는 '명령 높이 + 떠있음 - 치우침'(실제 끝 높이)이 명령을 따라 내려가고,
-    책상에 막히면 그 값이 더 내려가지 않음 → 막힌 두 단계의 평균 = 책상 높이 (명령 기준)."""
+    책상에 막히면 그 값이 더 내려가지 않음 → 막힌 두 단계의 평균 = 책상 높이 (명령 기준).
+    (같은 '조금씩 내려가며 lift_by_block 로 닿음 판정'이 grasp.grasp(CONTACT_DZ 0.5, 첫 단계 기준)와
+     place_calib(STEP 0.5, CONTACT_DZ 0.4)에도 따로 있음. 여기는 STEP 0.2, 처음 BIAS_N 단계 중앙값을 치우침으로 빼고 HIT_DZ 0.5)"""
     p = G.plan_descent(r, 90, G.GAP_CM)
     if p['mode'] is None:
         return {'skip': p['why']}
@@ -105,6 +111,7 @@ def main():
     finally:
         robot.look(90)
         out = os.path.join(HERE, 'results', datetime.now().strftime('table_probe_%Y%m%d_%H%M%S.json'))
+        os.makedirs(os.path.dirname(out), exist_ok=True)     # results/ 는 git 밖이라 새로 받은 폴더엔 없음
         json.dump(res, open(out, 'w'), ensure_ascii=False, indent=1)
         print('기록:', out, flush=True)
         ok = [p for p in res['points'] if p.get('table_z') is not None]

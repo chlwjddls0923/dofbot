@@ -2,14 +2,17 @@
 """
 로봇 프로그램을 바로 멈추고, 멈춘 위치를 기록한 뒤 기본자세(관찰 자세)로 돌아감. 맥 터미널에서:
   (주의: ~ 를 쓰면 맥이 자기 홈(/Users/...)으로 바꿔 보내서 "No such file" 로 실패함. 절대경로로 칠 것)
-  ssh dofbot /home/pi/choi/dofbot/tools/stop_robot.py          # 멈추기 (강제 종료 → 위치 기록 → 그리퍼 벌림 → 수직으로 올림 → 기본자세)
-  ssh dofbot /home/pi/choi/dofbot/tools/stop_robot.py --stay   # 기본자세로 가지 않고 그 자리에 세움 (그리퍼도 그대로, 물체를 쥐고 있을 때)
-  ssh dofbot /home/pi/choi/dofbot/tools/stop_robot.py --dry    # 팔·프로그램에 손대지 않고 무엇을 할지만 출력
-  ssh dofbot /home/pi/choi/dofbot/tools/stop_robot.py --gentle # Ctrl+C 처럼 정리할 시간을 줌 (프로그램이 팔을 관찰 자세로 옮길 수 있음)
+  ssh dofbot /home/pi/choi/dofbot_task2/tools/stop_robot.py          # 멈추기 (강제 종료 → 위치 기록 → 그리퍼 벌림 → 수직으로 올림 → 기본자세)
+  ssh dofbot /home/pi/choi/dofbot_task2/tools/stop_robot.py --stay   # 기본자세로 가지 않고 그 자리에 세움 (그리퍼도 그대로, 물체를 쥐고 있을 때)
+  ssh dofbot /home/pi/choi/dofbot_task2/tools/stop_robot.py --dry    # 프로그램을 멈추지 않고 팔도 움직이지 않음. 무엇을 할지만 출력
+  ssh dofbot /home/pi/choi/dofbot_task2/tools/stop_robot.py --gentle # Ctrl+C 처럼 정리할 시간을 줌 (프로그램이 팔을 관찰 자세로 옮길 수 있음)
+  (--dry 도 관절 각도는 읽음: 팔에 연결할 때 토크 켜기 명령이 가고, 돌고 있는 프로그램과 같은 I2C 를 잠깐 같이 씀.
+   토크를 끄고 손으로 옮기던 팔이면 이때 서보가 잠김)
+불러오는 모듈(capture_sweep, arm_ik)과 기록 위치(results/)는 이 파일이 있는 폴더의 상위(= 저장소 robot/, 파이 ~/choi/dofbot_task2) 기준
 
 멈추는 대상 (12/13 고침: 예전엔 정해진 파일 이름만 찾아서, 이름이 다른 시험 프로그램은 "없음"으로 나오고 계속 돌았음)
   - 팔과 통신 중인(/dev/i2c-* 를 연) 파이썬 프로그램 전부. 단 OLED 화면 프로그램(yahboom_oled)은 뺌
-  - 이름이 로봇 프로그램(run_wrist_task, grasp, place, ...)이거나 ~/choi/dofbot, /tmp/rbtest 에서 돌린 파이썬
+  - 이름이 로봇 프로그램(run_wrist_task, grasp, place, ...)이거나 ~/choi/dofbot(_task2), /tmp/rbtest 에서 돌린 파이썬
 그다음 (12/13 사용자 요청: 멈춘 자세로 두면 모터에 무리)
   1. 지금 각도로 세우고 그리퍼를 벌림 (밀던 그리퍼 서보의 힘을 먼저 풂, 쥔 물체는 떨어짐)
   2. 멈춘 위치(관절 각도·그리퍼 끝 거리/높이·멈춘 프로그램)를 results/stop_log.jsonl 에 기록 (한국 시간)
@@ -89,14 +92,15 @@ for pid, why, args in procs:
             time.sleep(0.05)
     print('  끝남' if not alive(pid) else '  아직 살아 있음!')
 
-sys.path.insert(0, os.path.expanduser('~/choi/dofbot'))
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # tools/ 의 상위 = robot/ (예전: ~/choi/dofbot 복구용 폴더 고정)
+sys.path.insert(0, HERE)
 import json
 from capture_sweep import Arm
 from arm_ik import fk, ik
 
 HOME = [90, 120, 0, 1, 90, 10]       # 기본자세 = 관찰 자세 (auto_grasp OBS, OBS_WRIST, OBS_GRIP)
 LIFT_CM = 4.0                         # 기본자세로 가기 전에 그 자리에서 수직으로 올리는 높이
-LOG = os.path.expanduser('~/choi/dofbot/results/stop_log.jsonl')
+LOG = os.path.join(HERE, 'results', 'stop_log.jsonl')
 stay = '--stay' in sys.argv
 
 
@@ -110,7 +114,7 @@ def read_all(arm, n=10):
     return q
 
 
-arm = Arm()
+arm = Arm()                           # --dry 여도 연결함 (토크 켜기 명령이 감, 머리말 참고)
 q = read_all(arm)
 if q is None or None in q:
     print(f'관절 각도를 다 못 읽어서 팔은 그대로 둠: {q}  → 손으로 전원을 끄거나 다시 실행')
