@@ -25,13 +25,7 @@ from grasp import HOVER_Z, SETTLE_S, Unreachable, hover_z, move
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BINS_FILE = os.path.join(HERE, 'bins.json')
-# 예시 위치 (시험장 그림: 파랑 왼쪽 위, 초록 오른쪽, 빨강 앞). 실제 배치를 정하면 bins.json 으로
-DEFAULT_BINS = {
-    'paper':   {'base': 150, 'r': 25, 'color': 'blue',  'side': 10.0},
-    'vinyl':   {'base': 30,  'r': 25, 'color': 'green', 'side': 10.0},
-    'plastic': {'base': 90,  'r': 27, 'color': 'red',   'side': 10.0},
-}
-DROP_ABOVE = 2.0       # 잡은 높이보다 이만큼 위에서 놓음 (cm)
+BIN_KEYS = ('base', 'r', 'drop_z')   # 종류마다 꼭 있어야 하는 값
 DROP_OPEN = 60         # 놓을 때 그리퍼 각도 (수거 위치엔 옆 물체가 없으니 넉넉히, 10이 최대)
 BASE_MS_PER_DEG = 8    # 1번을 돌릴 때 1도당 시간 (ms). 12/11 12 → 8 (속도 올림)
 CARRY_Z = 13.0         # 나르는 높이 (모델 cm, 판 위 약 14cm). 12/13 사용자: "옮길 때 다른 물체를 건드려 원래 위치에서 달라져"
@@ -41,21 +35,18 @@ CARRY_MIN_A4 = 120     # 나를 때 그리퍼 방향이 이보다 눕지 않게 
 
 
 def load_bins():
-    if os.path.exists(BINS_FILE):
-        with open(BINS_FILE, encoding='utf-8') as f:
-            return json.load(f)
-    return DEFAULT_BINS
-
-
-def drop_z(r, grip_z):
-    """r에서 놓을 높이: grip_z + DROP_ABOVE 가 닿으면 그대로, 아니면 그 근처에서 닿는 높이."""
-    want = round(min(grip_z + DROP_ABOVE, hover_z(r)) * 2) / 2    # 0.5cm 단위
-    z = want
-    while z <= HOVER_Z:                     # 먼 곳은 낮은 높이가 안 닿음 → 위로 올려 가며 찾기
-        if ik(r, z):
-            return z
-        z += 0.5
-    raise Unreachable(f'거리 {r}cm: 놓을 높이에 팔이 닿지 않음')
+    """bins.json (실측 수거 위치). 없거나 종류·값이 빠졌으면 멈춤.
+    (12/15 전: 파일이 없으면 상단 카메라 시기의 예시 좌표로 경고 없이 진행, drop_z 가 없으면 '잡은 높이 + 2cm' 로 계산
+     → 먼 수거 위치는 팔이 처져 계산보다 낮게 내려감)"""
+    if not os.path.exists(BINS_FILE):
+        raise SystemExit(f'수거 위치 파일이 없음: {BINS_FILE} (실측한 bins.json 이 필요함)')
+    with open(BINS_FILE, encoding='utf-8') as f:
+        bins = json.load(f)
+    for cls in ('paper', 'vinyl', 'plastic'):
+        miss = [k for k in BIN_KEYS if k not in bins.get(cls, {})]
+        if miss:
+            raise SystemExit(f'bins.json 의 {cls}: {", ".join(miss)} 값이 없음')
+    return bins
 
 
 def carry_z(r, want=CARRY_Z):
@@ -72,9 +63,9 @@ def carry_z(r, want=CARRY_Z):
 def plan_place(res, b):
     """놓기 계획과 예상 시간(초).
     r: 놓는 거리 = drop_r (없으면 r). 12/13: r 은 색종이 가운데('이미 놓은 물체' 판단), 팔은 약 30.5cm 까지만 놓을 수 있어 drop_r 을 따로 둠
-    drop_z: 그 거리에서 팔이 닿는 가장 낮은 높이 (drop_z 이상, 0.5cm 씩 올려 봄)"""
+    drop_z: 그 거리에서 팔이 닿는 가장 낮은 높이 (bins.json 의 실측 drop_z 이상, 0.5cm 씩 올려 봄)"""
     r = b.get('drop_r', b['r'])
-    zb = b['drop_z'] if 'drop_z' in b else drop_z(r, res['grip_z'])   # 실측 놓는 높이가 있으면 그것
+    zb = b['drop_z']
     while ik(r, zb) is None:
         zb += 0.5
         if zb > CARRY_Z:
