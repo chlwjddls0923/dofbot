@@ -930,3 +930,12 @@
   (물체 찾기, 거리 계산, 손목 각도, 닫기, 바닥 한계, 쥐는 힘, 기울기 허용, 건너뛰기·종료, px/cm, 그리퍼 간격, 실행 명령)
   - 첫 줄 "학습 모델이나 ROS 없이"는 YOLO 를 쓰는 최종 버전과 맞지 않아 고침
 - 보고서와 코드가 다른 곳 1개: 보고서 p.13 "실측 판 높이보다 0.5 cm 넘게 아래로는 명령하지 않음"은 12/13 오전 규칙. 최종 코드(grasp.py GRIP_CLEAR)는 '판 + 0.3 cm 아래로는 닫지 않음'
+
+### 6-36. main 전체 코드 점검 (12/15, 사용자 "사용되지 않는 코드·옛 코드 잔재·최적화 문제 모든 파일 확인해")
+- 대상: main(219ac7f)의 .py 82개, .sh 13개, .js 4개, .swift 2개(약 13,500줄)와 설정 json·README·.gitignore
+- 방법: 12묶음으로 나눠 검토자가 끝까지 읽고 호출처를 grep, 묶음마다 다른 검증자가 반박 시도, 최종 로봇 모듈의 중간·높음 항목은 2차 검증
+- 결과: 후보 222개(확인 165, 부분적으로 맞음 57, 반박 0). 높음 14, 중간 77, 낮음 131. 상세는 records/code_audit_20261215.md
+- 고치면 동작이 바뀌는 것(재시험 필요): 앞 보기(merge_far_view) 결과가 거리·잡는 점에 안 쓰이는데 물체당 약 1초 소모, Task 2 재계획 때 forced 처리 빠짐, MIN_Z −5 판정, 옛 px_per_cm·calib 표, claude_cls 예외 일부만 잡음, table_floor 24 cm까지만
+- 지워도 동작이 같은 것: Claude 비동기 잔재(pool·fut), AVOID_WRIST(쓰기만 함), --claude 경로, plan_vertical, chord_dirs 등
+- 깨진 도구: tools/stop_robot.py 등이 ~/choi/dofbot(복구용 폴더) 경로 고정, setup_dgx.sh 에 albumentations 없음, sim/check_mujoco.py 컴파일 안 됨(처음 커밋부터)
+- 점검만 함. 로봇 코드는 고치지 않음(사용자 승인 뒤 진행)
