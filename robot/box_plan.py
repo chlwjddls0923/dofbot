@@ -1,4 +1,8 @@
-"""Task 2: 상자 모양(종이팩·종이상자) 물체 전용 잡기 계획 — 실측 카메라 모델로 판 위 좌표를 직접 계산.
+"""잡을 점·방향 계산 — 실측 카메라 모델로 윤곽을 판 위 좌표로 바꿔 직접 계산 (auto_grasp.plan_grasp 가 씀).
+12/13 Task 2 상자(종이팩·종이상자)용으로 만들었다가 같은 날 Task 1·2 모든 물체(비닐 제외, 세운 병·화면 아래 조각 제외)에 씀.
+  box_plan:   길쭉한(상자 모양) 윤곽 → 짧은 쪽을 가로질러 닫고 긴 쪽 중간을 잡음. 길쭉하지 않으면 None
+              (그때 plan_grasp 는 윤곽 전체를 판 위 좌표로 바꾼 가운데를 잡음: pix_to_ground)
+  squat_plan: 키 큰 뭉툭한 물체(세운 컵): 로봇 쪽 가장자리 + 판 근처에서 잰 실제 반폭
 12/13 사용자: "그리퍼가 회전했을 때 짧은 쪽을 잡아야 하고 긴 쪽의 중간을 잡는 게 가장 좋아"
 
 기존 규칙(둥근 물체: 로봇 쪽 끝 + 반폭 / 긴 물체: 끝에서 5cm)이 처음 보는 큰 상자에서 틀린 이유:
@@ -20,7 +24,7 @@ import os
 import cv2
 import numpy as np
 
-from arm_ik import H0, L2, L3, L4
+from arm_ik import H0, L2, L3
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CAM = dict(d=-5.0, e=-2.5, delta=10.0, f=1604.0)
@@ -28,7 +32,6 @@ FRAME_W, FRAME_H = 640, 480
 CAM_H_ABOVE = 27.7          # 관찰 자세에서 카메라의 판 위 높이(cm)
 EDGE_PX = 4                 # 화면 테두리에서 이만큼 안의 점은 '화면에 잘린 점'
 MIN_EDGE_CM = 2.0           # 이보다 짧은 변은 방향 계산에서 뺌
-DIR_BIN = 10                # 방향 히스토그램 칸(도)
 MIN_DOMINANT = 0.45         # 가장 많은 방향(±15도)의 변 길이가 전체의 이 비율 이상이어야 '상자 모양'
 MIN_ELONG = 1.25            # 긴 쪽 / 짧은 쪽(가까운 손가락 규칙으로 줄인 폭) 이 이 이상이어야 적용
 NEAR_OUT_CM = 0.5           # 가까운 손가락이 로봇 쪽 가장자리에서 이만큼 밖에 내려옴
@@ -79,7 +82,7 @@ def pix_to_ground(px, py, joints):
     return x, s
 
 
-def squat_plan(mask, view_base, joints, gap_cm=6.0, why=''):
+def squat_plan(mask, view_base, joints, gap_cm=6.0):
     """키 큰 뭉툭한 물체(세운 컵 등): 로봇 쪽 가장자리(판에 닿은 곳이라 거리가 정확) + 판 근처에서 잰 실제 폭의 절반, 손가락은 좌우로.
     12/13 사용자 직접 실행(193420): 세운 컵을 5번 모두 컵보다 먼 곳(3~5cm)에서 닫음 — 카메라가 비스듬히 봐서 컵 윗부분이
     높이만큼 먼 곳에 찍히는데, 그 늘어난 모양을 '앞뒤로 긴 물체'로 보고 가운데를 잡았기 때문. 높이를 모르면 먼 쪽 끝은 믿을 수 없음.
@@ -106,16 +109,17 @@ def squat_plan(mask, view_base, joints, gap_cm=6.0, why=''):
     rows = mask.astype(bool).sum(axis=1)
     cut_ratio = float(rows[FRAME_H - 1 - EDGE_PX:].max()) / max(float(rows.max()), 1.0)
     k = int(np.argmin((gx - xc) ** 2 + (gs - sc) ** 2))
-    notes = [f'키 큰 뭉툭한 물체로 봄 (세운 컵 등): {why}',
+    notes = ['키 큰 뭉툭한 물체로 봄 (세운 컵 등)',                     # box_plan 이 이유를 붙여 바꿔 씀
              f'로봇 쪽 가장자리 {x_near:.1f}cm + 실제 반폭 {half:.1f}cm (판 근처 폭 {w_bot:.1f}cm) → 거리 {r:.1f}cm, 1번 {view_base + dbase:.1f}, 손가락은 좌우로 닫음 (손목 90)']
     if near_cut:
         notes.append('로봇 쪽 가장자리가 화면 아래로 잘림 → 보이는 끝을 가장자리로 봄 (실제는 더 가까울 수 있음)')
     return dict(r=round(r, 1), base=view_base + dbase, wrist=90, img_pt=(float(xs[k]), float(ys[k])), img_angle=-dbase,
-                width=round(w_bot, 1), span=round(w_bot, 1), length=round(w_bot, 1), phi=0.0, near_cut=near_cut, squat=True, cut_ratio=round(cut_ratio, 2), notes=notes)
+                width=round(w_bot, 1), near_cut=near_cut, squat=True, cut_ratio=round(cut_ratio, 2), notes=notes)
 
 
 def box_plan(mask, view_base, joints, gap_cm=6.0, tall=False):
-    """상자 모양이면 dict(r, base, wrist, img_pt, img_angle, width, length, notes), 아니면 None."""
+    """상자 모양이면 dict(r, base, wrist, img_pt, img_angle, width, near_cut, notes), 아니면 None.
+    tall: 앞뒤로 긴 모양이 높이 때문에 늘어난 것인지 확인 (플라스틱) → 그렇다면 squat_plan 결과(squat=True)."""
     m8 = mask.astype(np.uint8)
     cs, _ = cv2.findContours(m8, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
     if not cs:
@@ -210,5 +214,4 @@ def box_plan(mask, view_base, joints, gap_cm=6.0, tall=False):
                     f"짧은 쪽을 가로질러 닫음 (손목 {wrist}), 긴 쪽은 보이는 부분의 중간")
     notes.insert(1, f"짧은 쪽: 로봇 쪽 가장자리 + {half:.1f}cm (윤곽 폭 {span:.1f}cm, 앞뒤 성분 {radial:.2f}) → 거리 {r:.1f}cm, 1번 {view_base + dbase:.1f}")
     return dict(r=round(r, 1), base=view_base + dbase, wrist=wrist, img_pt=(float(xs[k]), float(ys[k])), img_angle=theta,
-                width=round(2 * half if not near_cut else span, 1), span=round(span, 1), length=round(length, 1), phi=round(phi, 1),
-                near_cut=near_cut, notes=notes)
+                width=round(2 * half if not near_cut else span, 1), near_cut=near_cut, notes=notes)

@@ -45,6 +45,8 @@ import queue
 import cv2
 import numpy as np
 
+from arm_ik import LIMITS
+
 # ================= 설정 =================
 # USB 카메라 고정 경로 (/dev/video0은 CSI 포트라 안 됨. 번호는 재부팅 때 바뀔 수 있음)
 CAM_INDEX = '/dev/v4l/by-id/usb-Sonix_Technology_Co.__Ltd._USB_2.0_Camera-video-index0'
@@ -60,15 +62,7 @@ SETTLE_S = 0.4             # 도착 후 머무는 시간 (s)
 GRIP_OPEN = 90             # 촬영 중 그리퍼(6번) 각도
 HOME = [90, 90, 90, 90, 90, GRIP_OPEN]
 
-# 관절별 허용 범위 (도). 처음에는 좁게 두고, 직접 확인하면서 넓힐 것
-LIMITS = {
-    1: (30, 150),   # 바닥 회전
-    2: (40, 150),   # 어깨
-    3: (0, 120),    # 팔꿈치
-    4: (0, 120),    # 손목 위아래
-    5: (0, 180),    # 손목 회전
-    6: (10, 170),   # 그리퍼 (작을수록 벌어짐, 클수록 닫힘)
-}
+# 관절별 허용 범위 LIMITS 는 arm_ik.py 에 둠 (계산 모듈이 이 촬영 도구를 불러오지 않게). Arm.write6 가 이 범위로 자름
 
 # 테스트장: 로봇을 중심으로 한 반지름 23cm 반원 (1번 90 = 반원 정중앙, 30/150 = 양쪽 모서리 근처)
 # 저장한 자세 하나마다 1번(바닥)을 이만큼 더해 7곳에서 찍음 → 기본 자세 2개 x 7 = 14장
@@ -99,7 +93,6 @@ class Arm:
     def __init__(self, dry=False):
         self.dry = dry
         self.lock = threading.Lock()
-        self.torque_on = True
         if dry:
             self.cur = list(HOME)
         else:
@@ -140,7 +133,6 @@ class Arm:
         with self.lock:
             if not self.dry:
                 self.dev.Arm_serial_set_torque(1 if on else 0)
-        self.torque_on = on
 
 
 class Camera:

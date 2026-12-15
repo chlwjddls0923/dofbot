@@ -1,30 +1,19 @@
 #!/usr/bin/env python3
 """
-모델 없이(규칙만으로) 책상 위 물체를 찾아서 잡기
+손목 카메라로 물체 찾기·잡기 계획·잡힘 확인 (run_wrist_task.py 가 불러 쓰는 함수 모음, 직접 실행하지 않음)
 
-11/27~11/30에 Claude가 사진을 보며 손으로 한 과정을 그대로 규칙으로 옮긴 것.
-  ① 관찰 자세 [1번, 120, 0, 1]에서 1번을 45~135도로 돌리며 물체 찾기 (책상 색과 다른 영역 + 윤곽선)
-  ② 가장 가까운 물체를 화면 가운데로 (1번 1도 ≈ 화면 17px)
-  ③ 화면 y 위치 → 거리 r (기준점 표, 보정으로 늘릴 수 있음)
-  ④ 최소 외접 사각형으로 짧은 변 방향 → 손목 = 90 + 짧은 변 각도, 폭 → 그리퍼 닫는 각도
-     벌리는 폭 = 물체 폭 + 양쪽 1cm, 단 옆 물체에 손가락이 닿지 않는 만큼까지만 (안 되면 다른 물체)
-  ⑤ grasp.py: 8cm부터 닿는지 확인하며 내려가다가 수직 고정 → 닿으면 닫고 들어올리기
-  ⑥ 잡혔는지 확인: 들어올린 뒤에도 그리퍼가 덜 닫혀 있으면 성공. 끝까지 닫혔으면 팔을 10도 돌려 사진 두 장을 비교
-     (쥔 물체는 화면 제자리에 남음. check_held)
-  ⑦ 실패하면 다시 찾아서 한 번 더 (높은 물체였으면 거리 보정)
+  찾기:   YoloDetector(YOLO11n-seg) → find_objects: 상자 + 윤곽(seg 다각형, 없으면 상자 안 규칙 윤곽 → GrabCut → 상자)
+          scan_cycle: 두 줄(먼 줄 = 앞 보기 자세 FWD, 가까운 줄 = 관찰 자세 OBS)을 1번 45~135도로 ㄹ 모양으로 둘러봄
+          find_and_center: 둘러본 사진에서 고른 물체를 화면 가운데로 (1번 1도 ≈ 화면 17px)
+          merge_far_view: 긴 물체의 먼 끝이 화면 위로 잘리면 앞 보기 사진과 윤곽을 합침
+  계획:   plan_grasp / choose_plan: 화면 y → 거리 r (기준점 표), 윤곽 → 손목 각도·벌림·닫기 각도,
+          옆 물체와의 간격, 세운 병(grasp_side), 컵. 잡을 점과 방향은 box_plan.py (판 위 좌표로 바꾼 윤곽의 사각형)
+  확인:   check_held: 들어올린 뒤 그리퍼가 덜 닫혀 있으면 잡힘. 단단한 물체는 조금 더 닫아 봄.
+          끝까지 닫혔으면 팔을 10도 돌려 사진 두 장을 비교 (쥔 물체는 화면 제자리에 남음)
+  Robot:  팔(capture_sweep.Arm)과 손목 카메라를 묶은 것
 
-실행:
-  python3 auto_grasp.py                    # 찾기 → 잡기 → 확인 (실패하면 1번 더)
-  python3 auto_grasp.py --place-back       # 잡은 뒤 그 자리에 다시 내려놓기
-  python3 auto_grasp.py --base 110         # 둘러보지 않고 1번 110 방향만 보기
-  python3 auto_grasp.py --close-px 21      # 물체가 하나뿐이고 흰 물체가 조각나서 보일 때
-  python3 auto_grasp.py --plan-only        # 찾고 계산만 하고 잡지 않음 (처음 시험할 때 추천)
-  python3 auto_grasp.py --image a.jpg      # 로봇 없이: 관찰 자세에서 찍은 사진 한 장으로 계산만
-  python3 auto_grasp.py --model train/ncnn_wrist_v4/480x640_ncnn_model   # 물체 고르기를 YOLO로 (종류도 표시)
-  python3 auto_grasp.py --model ... --image a.jpg --base 90                # 로봇 없이 YOLO로 계산만
-  python3 auto_grasp.py calib 13.0         # 거리 보정: 납작한 물체를 로봇 중심에서 13.0cm에 두고 실행
-결과: results/auto/ep_날짜시간/ (둘러본 사진, 목표 표시 사진, 확인 사진, result.json)
-      results/auto_grasp_log.jsonl (시도마다 한 줄)
+11/27~11/30 에 Claude 가 사진을 보며 손으로 한 과정을 규칙으로 옮긴 것에서 시작 (그때는 모델 없이 색·윤곽선으로 찾음.
+그 코드와 CLI 는 legacy 브랜치에 있음).
 """
 import json
 import math
@@ -35,7 +24,7 @@ import cv2
 import numpy as np
 
 import box_plan as _bp
-from arm_ik import fk, ik_fixed
+from arm_ik import LIMITS, fk, ik_fixed
 from grasp import ROLL_DZ_MAX, plan_descent, side_reachable
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -54,7 +43,7 @@ SCAN_BASES = list(range(45, 136, 15))   # 135도 넘으면 다른 책상이 보�
 # 12/13 사용자: "탐색은 왼쪽 위부터 오른쪽 아래로 ㄹ 모양" (가운데 한 줄만 좌우로 돌아 같은 곳만 보고, 먼 물체는 화면 위 끝이라
 #   거리가 표 밖 연장으로 계산됨) → 먼 줄(앞 보기 자세) 1번 135(왼쪽)→45, 가까운 줄(관찰 자세) 45→135 (scan_path)
 VIEW_DR = 0.0                # 지금 계획하는 사진이 앞 보기 자세에서 찍혔으면 FWD_DR (px_per_cm·correct_height 의 카메라 위치가 그만큼 앞)
-BASE_RANGE = (30, 150)       # capture_sweep.LIMITS[1]
+BASE_RANGE = LIMITS[1]       # 1번 관절 범위 (capture_sweep.LIMITS)
 FRAME_W, FRAME_H = 640, 480
 PX_PER_DEG = 17.0            # 1번 1도 ≈ 화면 17px (11/27 스캔)
 CENTER_TOL_PX = 15
@@ -157,13 +146,24 @@ CHECK_ROT = 10               # 잡혔는지 확인할 때 1번을 돌리는 각�
 
 
 # ---------- 거리 환산 ----------
+_TAB = []
+
+
 def load_table():
+    """화면 y → 거리 r 기준점 표 [(y, r)]: calib_y_to_r.json 이 있으면 그 값, 없으면 Y_TO_R."""
     if os.path.exists(CALIB_FILE):
         with open(CALIB_FILE) as f:
             pts = [tuple(p) for p in json.load(f)]
         if len(pts) >= 2:
             return sorted(pts)
     return sorted(Y_TO_R)
+
+
+def _table():
+    """load_table() 결과를 한 번만 읽어 둠 (find_objects·est_r 용)"""
+    if not _TAB:
+        _TAB.append(load_table())
+    return _TAB[0]
 
 
 def y_to_r(y, table):
@@ -205,10 +205,9 @@ def grip_angle(gap):
     return int(round(np.interp(gap, g, a)))
 
 
-# ---------- 물체 찾기 (모델 없음) ----------
-# ---------- 물체 찾기 (YOLO, --model) ----------
-# 손목 사진 test에서 규칙 방식은 흰 종이·투명 비닐을 절반 넘게 놓치고 색 시트를 물체로 봄
-# (train/label/records/compare_v1.md). --model을 주면 물체 고르기는 YOLO, 각도·폭은 상자 안 윤곽으로.
+# ---------- 물체 찾기 (YOLO) ----------
+# 손목 사진 test에서 규칙 방식(색·윤곽선, legacy 브랜치의 detect_objects)은 흰 종이·투명 비닐을 절반 넘게 놓치고
+# 색 시트를 물체로 봄 (train/label/records/compare_v1.md) → 물체 고르기는 YOLO, 각도·폭은 윤곽(seg 다각형)으로.
 DETECTOR = None
 NAME_MAP = {}                # 모델 종류 이름 → 로봇이 쓰는 이름 (run_wrist_task: Task 1 은 other → vinyl)
 YOLO_CONF = 0.4
@@ -265,7 +264,7 @@ def hull_from_mask(m, min_area):
 
 def box_shape(img, box, fg, sheet):
     """YOLO 상자 안에서 물체 윤곽(볼록 껍질). 상자 밖(시트, 옆 물체)은 보지 않음.
-    ① 책상 색과 다른 곳 + 윤곽선 (detect_objects와 같은 규칙, 시트 제외)
+    ① 책상 색과 다른 곳 + 윤곽선 (fg_mask, 시트 제외)
     ② 흰 책상 위 흰 종이·투명 비닐처럼 ①이 일부만 찾으면 GrabCut
     ③ 그래도 안 되면 상자 자체 → (hull, 방법)"""
     h, w = img.shape[:2]
@@ -301,7 +300,7 @@ def box_shape(img, box, fg, sheet):
 
 
 def fg_mask(img, thr=DET_THR):
-    """detect_objects 앞부분과 같은 '책상과 다른 곳' 마스크 (구멍 메우기 전)."""
+    """'책상과 다른 곳' 마스크: 아래 2/3 의 가운데값 색과 다른 곳 + 윤곽선 (예전 규칙 검출의 앞부분)."""
     h, w = img.shape[:2]
     blur = cv2.GaussianBlur(img, (7, 7), 0)
     lab = cv2.cvtColor(blur, cv2.COLOR_BGR2LAB).astype(np.float32)
@@ -312,12 +311,12 @@ def fg_mask(img, thr=DET_THR):
 
 
 def detect_objects_yolo(img, det, near_y=NEAR_Y):
-    """YOLO 상자 → detect_objects와 같은 모양의 dict (+ cls, name, conf, box, shape)."""
+    """YOLO 상자 → 물체 dict (hull, mask, area, bbox, cx, cy, bottom, touches_bottom, cls, name, conf, box, shape)."""
     h, w = img.shape[:2]
-    boxes = [d for d in det(img) if d[0][3] >= near_y]                    # 책상 밖 배경 제거 (규칙 방식과 같은 기준)
+    boxes = [d for d in det(img) if d[0][3] >= near_y]                    # 책상 밖 배경 제거 (아래끝이 near_y 보다 위면 뺌)
     if not boxes:
         return []
-    fg, sheet = fg_mask(img), sheet_mask(img)
+    masks = []                                  # fg_mask·sheet_mask 는 seg 윤곽이 없을 때만 필요 → 그때 한 번만 계산
     objs = []
     for (x1, y1, x2, y2), c, p, poly in boxes:
         hull, src = None, None
@@ -327,7 +326,9 @@ def detect_objects_yolo(img, det, near_y=NEAR_Y):
             if cv2.contourArea(hull) < 0.1 * max(1, (x2 - x1) * (y2 - y1)):
                 hull = None
         if hull is None:
-            hull, src = box_shape(img, (x1, y1, x2, y2), fg, sheet)
+            if not masks:
+                masks[:] = [fg_mask(img), sheet_mask(img)]
+            hull, src = box_shape(img, (x1, y1, x2, y2), *masks)
         mask = np.zeros((h, w), np.uint8)
         cv2.drawContours(mask, [hull], -1, 1, -1)
         mo = cv2.moments(hull)
@@ -344,14 +345,12 @@ _LAST_FIND = [None, None, None]
 
 
 def find_objects(img, near_y=NEAR_Y, dr=0.0):
-    """--model을 주면 YOLO, 아니면 규칙 방식. 같은 사진을 다시 물으면 앞 결과를 돌려줌 (YOLO 0.75s 절약).
+    """YOLO 로 물체 찾기 (detect_objects_yolo). 같은 사진·같은 near_y 를 다시 물으면 앞 결과(같은 dict)를 돌려줌 (YOLO 0.75s 절약).
     near_y: 아래끝이 이보다 위(먼 곳)인 물체는 뺌.
     dr: 사진을 찍은 카메라가 관찰 자세보다 앞으로 간 거리 (앞 보기 자세 = FWD_DR). 물체에 'dr' 로 적음 → 거리 = y_to_r + dr
     판 밖 기준은 거리로: 아래끝이 R_KEEP_MAX 안이면 near_y 보다 위라도 남김 (가운데 맞출 때는 1cm 더)"""
-    if not _TAB:
-        _TAB.append(load_table())
     lim = R_KEEP_MAX + (1.0 if near_y == NEAR_Y_CENTER else 0.0)
-    near_y = min(near_y, int(r_to_y(lim - dr, _TAB[0])))
+    near_y = min(near_y, int(r_to_y(lim - dr, _table())))
     if _LAST_FIND[0] is img and _LAST_FIND[1] == near_y:
         objs = _LAST_FIND[2]
     else:
@@ -1045,7 +1044,7 @@ def draw_plan(img, obj, plan):
         cv2.circle(vis, plan['point'], 6, (0, 0, 255), -1)
         txt = (f"base {plan['base']}  r {plan['r']}cm  wrist {plan['wrist']}  open {plan['open']}"
                f"({plan['gap_cm']}cm)  close {plan['close']}  w {plan['width_cm']}cm")
-        g = math.radians(plan.get('grip_deg', plan['short_deg']))
+        g = math.radians(plan['grip_deg'])
         u = np.array([math.cos(g), math.sin(g)])
         half = plan['gap_cm'] / 2 * px_per_cm(plan['r'])
         p = np.array(plan['point'], float)
@@ -1058,12 +1057,11 @@ def draw_plan(img, obj, plan):
     return vis
 
 
-# ---------- 잡혔는지 확인 ----------
 # ---------- 로봇 ----------
 class Robot:
     def __init__(self):
         from capture_sweep import Arm
-        from detect_yolo import open_camera
+        from wrist_cam import open_camera
         self.arm = Arm()
         self.cam = open_camera()
         self.cur = None
@@ -1128,14 +1126,9 @@ def view_name(b, fwd=False):
     return f"{'먼 줄' if fwd else '가까운 줄'} 1번 {b:3d}"
 
 
-_TAB = []
-
-
 def est_r(o):
     """물체 아래 끝(판에 닿는 곳) 거리 대략값 — 다른 자세에서 찍은 사진끼리 '가까운 물체'를 비교할 때."""
-    if not _TAB:
-        _TAB.append(load_table())
-    return y_to_r(o['bottom'], _TAB[0]) + o.get('dr', 0.0)
+    return y_to_r(o['bottom'], _table()) + o.get('dr', 0.0)
 
 
 def find_and_center(robot, ep, bases, try_no, keep=None, rank=None, why=None, early=False):
@@ -1253,6 +1246,7 @@ def pick_target(shots, objects_at, rank=None, skipped_at=None):
     return best
 
 
+# ---------- 잡혔는지 확인 ----------
 def stay_px(img_a, img_b):
     """팔을 돌리기 전후 사진에서 같은 자리에 남은 물체 상자: 네 변이 움직인 최대 px 의 최솟값 (없으면 None).
     그리퍼에 쥐인 물체는 카메라와 함께 움직여 제자리, 책상 위 물체는 돌린 만큼(120px 이상) 밀려남.

@@ -13,7 +13,15 @@ DofBot 평면 기구학 (팔이 뻗은 방향의 거리 r, 탁자 위 높이 z, 
 import math
 import sys
 
-from capture_sweep import LIMITS
+# 관절별 허용 범위 (도). capture_sweep.Arm.write6 가 보낼 때 이 범위로 자르고, ik 는 이 안의 해만 돌려줌
+LIMITS = {
+    1: (30, 150),   # 바닥 회전
+    2: (40, 150),   # 어깨
+    3: (0, 120),    # 팔꿈치
+    4: (0, 120),    # 손목 위아래
+    5: (0, 180),    # 손목 회전
+    6: (10, 170),   # 그리퍼 (작을수록 벌어짐, 클수록 닫힘)
+}
 
 H0 = 10.75    # 탁자 ~ 어깨 축 높이
 L2 = 8.285    # 어깨 ~ 팔꿈치
@@ -145,6 +153,8 @@ def descent_plan(r, tops, z_min, wrist=90, gap_cm=6.0, max_vertical_tilt=8, max_
 
 
 if __name__ == '__main__':
+    if len(sys.argv) < 4 or sys.argv[1] not in ('fk', 'ik') or (sys.argv[1] == 'fk' and len(sys.argv) < 5):
+        raise SystemExit('사용: python3 arm_ik.py fk J2 J3 J4  또는  python3 arm_ik.py ik R Z')
     if sys.argv[1] == 'fk':
         r, z, a4 = fk(*map(float, sys.argv[2:5]))
         print(f'그리퍼 끝: 앞으로 {r:.1f}cm, 높이 {z:.1f}cm, 방향 {a4:.0f}도 (180=똑바로 아래)')

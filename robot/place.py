@@ -1,34 +1,27 @@
 #!/usr/bin/env python3
 """
-잡은 물체를 종류별 수거 위치(색종이)에 놓기
+잡은 물체를 종류별 수거 위치(색종이)에 놓기 (run_wrist_task.py 가 불러 씀)
 
-  python3 place.py --check            # 로봇 없이: bins.json 의 위치마다 팔이 닿는지, 놓는 높이, 예상 시간
-  python3 place.py paper              # 시험: 지금 그리퍼에 든 물체를 paper 위치에 놓기 (results/step_state.json 기준)
-  python3 place.py paper --grip-z -3  # 잡은 높이를 알려 주면 그만큼 낮게 놓음
-
-다른 코드에서:
   from place import load_bins, place
   place(arm, res, 'paper', load_bins())        # res = grasp.grasp() 결과
 
-순서: (잡은 자리에서 들어올린 상태) → 1번만 수거 위치 방향으로 돌림 → 수거 위치 위로 뻗음
-     → 물체 바닥이 색종이 위 약 2cm가 되는 높이로 내림 → 그리퍼 열기 → 위로 빠짐
-놓는 높이: 잡은 높이(grip_z)는 손가락 끝 높이라, 물체 바닥은 대략 책상까지 내려와 있음.
-          그래서 grip_z + 2cm 에서 열면 물체가 색종이 위 약 2cm에서 떨어짐.
+순서: (잡은 자리에서 들어올린 상태) → 그 자리에서 나르는 높이로 올림 → 나르는 거리(CARRY_R)로 옴
+     → 높이 든 채 1번을 수거 위치 방향으로 돌림 → 수거 위치 위로 뻗음 → 놓는 높이로 내림 → 그리퍼 열기 → 위로 빠짐
+     (비닐은 열고 나서 손목을 좌우로 흔들어 떨어뜨림)
 
-bins.json (로봇 기준 좌표, 실측해서 채우기. 없으면 아래 기본값 = 예시):
-  {"paper": {"base": 150, "r": 25, "color": "blue", "side": 10, "rot": 0}, ...}   (board.py 도 같은 파일)
-  base: 1번 각도 (30~150), r: 로봇 중심에서 색종이 중심까지 거리 (cm, 약 27cm까지 닿음)
-  drop_z (선택): 그리퍼를 여는 모델 높이 (cm). 있으면 잡은 높이로 계산하지 않고 이 값을 씀.
-         먼 곳(27cm)은 팔이 많이 처져 계산보다 낮게 내려감 → 실측으로 정함 (12/11: 모델 2에서 판에 닿음, 4가 판 위 약 1.5~2cm)
+bins.json (로봇 기준 좌표, 실측):
+  {"paper": {"base": 136.9, "r": 30.5, "drop_r": 29.0, "drop_z": 4.0, "color": "blue", ...}, ...}
+  base: 1번 각도 (30~150), r: 로봇 중심에서 색종이 가운데까지 거리 (cm, '이미 놓은 물체' 판단에 씀)
+  drop_r (선택): 놓는 거리 (없으면 r). 팔은 약 30.5cm 까지만 놓을 수 있음
+  drop_z: 그리퍼를 여는 모델 높이 (cm). 먼 곳(27cm~)은 팔이 많이 처져 계산보다 낮게 내려감 → 실측으로 정함
+          (12/11: 모델 2에서 판에 닿음, 4가 판 위 약 1.5~2cm)
   base 는 grasp.move 의 좌우 보정(LATERAL_CM) 전 값. 실제 명령 = base + lateral_deg(r)
 """
-import argparse
 import json
 import os
-import time
 
 from arm_ik import ik
-from grasp import HOVER_Z, MIN_Z, SETTLE_S, Unreachable, hover_z, move
+from grasp import HOVER_Z, SETTLE_S, Unreachable, hover_z, move
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BINS_FILE = os.path.join(HERE, 'bins.json')
@@ -146,44 +139,3 @@ def place(arm, res, cls, bins, log=print):
         log('비닐: 활짝 벌리고 손목을 흔듦')
     cmd, _ = move(arm, b['base'], p['r'], p['carry_z'], w, DROP_OPEN, 500)    # 위로 빠짐
     return cmd
-
-
-def check(bins):
-    """로봇 없이 각 수거 위치에 닿는지와 예상 시간."""
-    print(f'{"종류":8} {"색":6} {"1번":>4} {"거리":>5} {"나르는 높이":>9} {"놓는 높이(잡은 높이 -3 / -1 / 2)":>28} {"예상":>6}')
-    for cls, b in bins.items():
-        ok = 30 <= b['base'] <= 150
-        try:
-            zs = [b['drop_z']] * 3 if 'drop_z' in b else [drop_z(b['r'], g) for g in (-3.0, -1.0, 2.0)]
-            p = plan_place({'base': 90, 'r': 15, 'grip_z': -3.0}, b)
-            print(f"{cls:8} {b.get('color', ''):6} {b['base']:4} {b['r']:5} {p['carry_z']:9} "
-                  f"{' / '.join(str(z) for z in zs):>28} {p['seconds']:5}s" + ('' if ok else '  ⚠️ 1번은 30~150만'))
-        except Unreachable as e:
-            print(f"{cls:8} {b.get('color', ''):6} {b['base']:4} {b['r']:5}  ❌ {e}")
-    print('(예상 시간: 1번 90, 15cm에서 잡은 뒤 기준. 모델 높이에서 책상은 약 -4cm)')
-
-
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument('cls', nargs='?', help='놓을 종류 (bins.json 의 이름)')
-    ap.add_argument('--check', action='store_true', help='로봇 없이 위치·높이·시간만 계산')
-    ap.add_argument('--grip-z', type=float, default=-3.0, help='잡은 높이 (모델 기준 cm)')
-    a = ap.parse_args()
-    bins = load_bins()
-    if a.check or not a.cls:
-        check(bins)
-        return
-    from capture_sweep import Arm
-    from arm_ik import fk
-    with open(os.path.join(HERE, 'results', 'step_state.json')) as f:
-        q = json.load(f)                                   # grasp.py 가 들어올린 뒤 저장한 각도
-    r, _, _ = fk(*q[1:4])
-    res = {'base': q[0], 'r': round(r, 1), 'wrist': q[4], 'close': q[5], 'grip_z': a.grip_z}
-    arm = Arm()
-    t = time.time()
-    place(arm, res, a.cls, bins)
-    print(f'걸린 시간 {time.time() - t:.1f}s')
-
-
-if __name__ == '__main__':
-    main()
